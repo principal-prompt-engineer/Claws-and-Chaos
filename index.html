@@ -1909,7 +1909,10 @@ function moreClips(K,base){
   function plant(leg,dz,dy,hy,hz,th,curl=0){ const n=leg[0], L=leg[1], Cc=def(n+'3'+L).pos, P=rig.hips;
     const y=Cc[1]+dy-(P[1]+hy), z=Cc[2]+dz-(P[2]+hz), ly=y*Math.cos(th)+z*SIN(th), lz=-y*SIN(th)+z*Math.cos(th);
     ik(n+'1'+L,n+'2'+L,n+'3'+L,P[2]+lz-Cc[2],P[1]+ly-Cc[1],[0,0],curl-th); }
-  const body=(hy,hz,th)=>{ move(hy,hz); rx('hips',th); };
+  const FLR={_y:0,z:0,get y(){ return this._y+(window.CAT_FLOOR||0); },set y(v){ this._y=v; }};   /* floor height under the gait: the box clips raise it to the box top; hips and feet are both solved at that height. window.CAT_FLOOR (the playground) lifts the floor for the plain gait while the cat walks on a box */
+  if(sp==='cat'){ window.CAT_HIPS=B.hips; window.CAT_HEAD=B.head; window.CAT_M=.29; }
+  const carryHead=()=>{ if(!window.CAT_CARRY||!B.neck) return; B.neck.rotation.x-=.42; B.neck2.rotation.x-=.1; B.head.rotation.x+=.1; B.neck.rotation.y*=.5; gape(.7); };   /* the carry walk's head and jaw, applied on top of the Controller while window.CAT_CARRY is set */
+  const body=(hy,hz,th)=>{ move(hy+FLR.y,hz+FLR.z); rx('hips',th); };
   const ledgeProp=()=>{ if(B.prop){ B.prop.scale.setScalar(1); B.prop.position.fromArray(def('prop').pos); } };
   /* open the mouth: jaw hinges down and the head tips up, or (flat faces) a mouth opening grows */
   const gape=v=>{ if(v<.02) return;
@@ -2025,7 +2028,7 @@ function moreClips(K,base){
          fraction of the stride. The hock / wrist rolls over the planted toe, and the shoulder blade slides, to buy reach. */
       const M=.29, V=p=>new T.Vector3(...p);
       const foot=(leg,dz,dy,phi)=>{ const n=leg[0], L=leg[1], n1=n+'1'+L, A=def(n+'3'+L).pos, Tq=def(n+'4'+L).pos, c=Math.cos(phi), sn=SIN(phi), oy=A[1]-Tq[1], oz=A[2]-Tq[2];
-        const P=V([A[0],Tq[1]+dy+oy*c-oz*sn,Tq[2]+dz+oy*sn+oz*c]), par=B[n1].parent, body=B.hips.parent;
+        const P=V([A[0],Tq[1]+FLR.y+dy+oy*c-oz*sn,Tq[2]+FLR.z+dz+oy*sn+oz*c]), par=B[n1].parent, body=B.hips.parent;
         body.updateWorldMatrix(true,false); par.updateWorldMatrix(true,false);
         par.worldToLocal(body.localToWorld(P)); const pd=def(B[n1].userData.def.p).pos, sh=n==='f'?B[n1].parent.userData.shift:[0,0];
         let th=0; for(let b=par;b&&b.isBone;b=b.parent) th+=b.rotation.x;
@@ -2248,7 +2251,7 @@ function moreClips(K,base){
           [tTO+sUp*.6,{...fr(-.5,.32,.4,-.3,.12,-.2),y:yTO+.6,z:.2}],
           [tA,{...fr(-.55,.38,.45,-.35,.15,.1),y:yA,z:zA}],[tR,{...fr(-.55,.38,.45,-.35,.15,.1),y:yA,z:zA}],
           [tR+sDown*.5,{...fr(-.3,.25,.35,-.25,.1,-.1),y:yA-.5,z:zA+vz*sDown*.5}],
-          [tL,{y:yL,z:zL,rx:.02,nx:.1,hx:-.05,t0x:-.2,fL:paw(0,0,zL+.14),fR:paw(0,0,zL+.14),bL:paw(0,.16,zL,.5,1),bR:paw(0,.16,zL,.5,1),ease:'in'}],
+          [tL,{y:yL,z:zL,rx:.02,nx:.1,hx:-.05,t0x:-.2,fL:paw(0,0,zL+.14),fR:paw(0,0,zL+.14),bL:paw(0,0,zL),bR:paw(0,0,zL),ease:'in'}],
           [tL+.45,{y:-.08,z:zL,nx:.15,fL:paw(0,0,zL+.02),fR:paw(0,0,zL+.02),bL:paw(0,0,zL),bR:paw(0,0,zL)}],
           [D,{y:0,z:zL,fL:paw(0,0,zL),fR:paw(0,0,zL),bL:paw(0,0,zL),bR:paw(0,0,zL)}]];
         const flight=t=>{ if(t<tTO||t>tL) return null; const s=t<tA?t-tTO:t<tR?sUp:sUp+(t-tR); return [yTO+vy*s-.5*Gr*s*s,vz*s]; };
@@ -2277,13 +2280,13 @@ function moreClips(K,base){
         const low={y:-.28,rx:.08,nx:.4,hx:.05,t0x:.25,tx:.1};
         const cur={fL:0,fR:0,bL:0,bR:0}, K=[[0,{}],[.5,{...low,fL:paw(0,0,0),fR:paw(0,0,0),bL:paw(0,0,0),bR:paw(0,0,0)}]];
         const pk=(hz,lift)=>({...low,z:hz,fL:paw(-.01,lift.fL||0,cur.fL),fR:paw(-.01,lift.fR||0,cur.fR),bL:paw(0,lift.bL||0,cur.bL),bR:paw(0,lift.bR||0,cur.bR)});
-        const order=['fL','bR','fR','bL','fL','bR','fR','bL']; let t0=.8, hz=0;
-        for(const leg of order){ const nz=hz+.06; K.push([t0+.12,pk(hz+.03,{[leg]:.1,...{}})]); cur[leg]=(leg[0]==='f'?nz+.06:nz); K[K.length-1][1]=pk(hz+.03,{[leg]:.1}); cur[leg]=(leg[0]==='f'?nz+.06:nz); hz=nz; K.push([t0+.28,pk(hz,{})]); t0+=.3; }
-        const wig=x=>({...low,z:zS,x,fL:paw(-.01,0,cur.fL),fR:paw(-.01,0,cur.fR),bL:paw(0,0,cur.bL),bR:paw(0,0,cur.bR)});
-        K.push([t0+.15,{...wig(-.025),z:zS*.9}],[t0+.3,wig(.025)],[t0+.45,wig(-.025)],[tTO-.12,{...wig(0),y:-.34,rx:.12,nx:.45}]);
+        const order=['fL','bR','fR','bL','fL','bR','fR','bL'], dzS=zS/8, dtS=.225; let t0=.8, hz=0;
+        for(const leg of order){ const nz=hz+dzS; cur[leg]=(leg[0]==='f'?nz+.06:nz); K.push([t0+dtS*.45,pk(hz+dzS*.5,{[leg]:.1})]); hz=nz; K.push([t0+dtS,pk(hz,{})]); t0+=dtS; }   /* eight steps, hips end exactly at zS */
+        const G0={...low,z:zS,fL:paw(-.01,0,zS+.06),fR:paw(-.01,0,zS+.06),bL:paw(0,0,zS),bR:paw(0,0,zS)}, wig=x=>({...G0,x});
+        K.push([t0+.05,wig(0)],[t0+.2,wig(-.025)],[t0+.35,wig(.025)],[t0+.5,wig(-.025)],[tTO-.12,{...wig(0),y:-.34,rx:.12,nx:.45}]);
         const fr=(rx,fy,fz,by,bz,nx)=>({rx,nx,hx:-.1,t0x:-.3,fL:paw(-.04,fy,fz,-.4,1),fR:paw(-.04,fy,fz,-.4,1),bL:paw(0,by,bz,.9,1),bR:paw(0,by,bz,.9,1)});
-        K.push([tTO,{y:yS,z:zS,...fr(-.25,.15,.3,0,-.15,.1),ease:'out'}],[tTO+sUp,{y:yS+P.rise,z:zS+vz*sUp,...fr(-.35,.2,.4,.08,-.25,.2)}],
-          [tL,{y:yL,z:zL,rx:.12,nx:.5,hx:.05,t0x:.1,fL:paw(-.04,0,zL-.05),fR:paw(-.04,0,zL-.05),bL:paw(0,.1,zL,.5,1),bR:paw(0,.1,zL,.5,1),ease:'in'}],
+        K.push([tTO,{y:yS,z:zS,...fr(-.25,.15,.3,0,-.15,.1),bL:paw(0,0,zS-.1,.4),bR:paw(0,0,zS-.1,.4),ease:'out'}],[tTO+sUp,{y:yS+P.rise,z:zS+vz*sUp,...fr(-.35,.2,.4,.08,-.25,.2)}],
+          [tL,{y:yL,z:zL,rx:.12,nx:.5,hx:.05,t0x:.1,fL:paw(-.04,0,zL-.05),fR:paw(-.04,0,zL-.05),bL:paw(0,0,zL),bR:paw(0,0,zL),ease:'in'}],
           [tL+.2,{y:-.2,z:zL,rx:.1,nx:.6,hx:.1,t0x:.2,fL:paw(-.04,0,zL-.05),fR:paw(-.04,0,zL-.05),bL:paw(0,0,zL),bR:paw(0,0,zL)}]);
         for(let k=0;k<2;k++) K.push([tL+.5+k*.45,{y:-.2,z:zL,rx:.1,nx:.2,hx:-.2,fL:paw(-.04,0,zL-.05),fR:paw(-.04,0,zL-.05),bL:paw(0,0,zL),bR:paw(0,0,zL),gape:.5}],[tL+.7+k*.45,{y:-.2,z:zL,rx:.1,nx:.65,hx:.1,fL:paw(-.04,0,zL-.05),fR:paw(-.04,0,zL-.05),bL:paw(0,0,zL),bR:paw(0,0,zL)}]);
         K.push([tL+1.7,{y:-.06,z:zL,nx:.15,fL:paw(0,0,zL),fR:paw(0,0,zL),bL:paw(0,0,zL),bR:paw(0,0,zL)}],[D,{y:0,z:zL,fL:paw(0,0,zL),fR:paw(0,0,zL),bL:paw(0,0,zL),bR:paw(0,0,zL)}]);
@@ -2293,7 +2296,7 @@ function moreClips(K,base){
           const hit=t>=tL, tw=t<tTO?Math.sin(t*7)*.5*smooth(clamp01((t-.4)/.4)):0, hh=hit?.09:.14, x=.07*tw*(t<tL?1:0)+(hit?.0:0), z=P.zT+(t<tTO?.05*Math.sin(t*3.1):0)+(hit?.02*Math.sin((t-tL)*18)*Math.exp(-(t-tL)*5):0);
           pr.scale.set(.2/W0,hh/h0,.24/L0); pr.rotation.set(0,0,0); pr.position.set(x,0,z-.12); };
         const f=keyed(K,(t,g)=>{ place(t); },flight);
-        const gp={id:'pounceground',name:'Pounce on something on the ground',duration:D,pose:f,wide:1.5}; catExtra.push(gp); }
+        const gp={id:'pounceground',name:'Pounce on something on the ground',duration:D,pose:f,wide:1.5,tTO,tL,zT:P.zT,zS}; catExtra.push(gp); }
 
       /* ---- game clips: paw swat, stumble, hiding crouch, victory, defeat, jump landing, skid stop, start burst. All are keyed poses on the same rig. */
       { const mk=(id,name,dur,K,extra,ov,wide)=>{ const c={id,name,duration:dur,pose:keyed(K,extra,ov),wide:wide||1.4}; catExtra.push(c); return c; };
@@ -2312,14 +2315,64 @@ function moreClips(K,base){
           mk('hide','Hiding crouch',3,[[0,{}],[.45,{y:-.2,rx:.05,nx:.3,hx:-.2,t0x:-.6,fL:paw(0,0,0),fR:paw(0,0,0),bL:paw(0,0,0),bR:paw(0,0,0)}],[.9,hide],[3,hide]],(t,g)=>{ const h=clamp01((t-.9)/.4);
             B.chest.scale.setScalar(1+.02*SIN(t*TAU/1.6)*h); B.neck.rotation.y+=.35*SIN(t*TAU/3)*h; B.head.rotation.y+=.2*SIN(t*TAU/3+.5)*h; rz('ear1L',.25*Math.max(0,SIN(t*9))*(t%1.5<.4?1:0)); }); }
         /* victory: rear up on the hind legs with the front paws raised, then a hop with a full twirl, land and cheer. defeat: slump into a sit, head and tail drooping */
-        { const up=(zz)=>({y:.02,z:zz||0,rx:-1.05,nx:.3,hx:.25,t0x:-.2,tx:-.1,fL:paw(-.05,.4,.25,-.5,1),fR:paw(-.05,.4,.25,-.5,1),bL:paw(0,0,zz||0),bR:paw(0,0,zz||0)});
-          const Gr=9.81/M, vy=Math.sqrt(2*Gr*.3), sT=2*vy/Gr, tH=1.35, tLd=tH+sT;
-          const fl=t=>{ if(t<tH||t>tLd) return null; const s=t-tH; return [.02+vy*s-.5*Gr*s*s,0]; };
-          mk('victory','Victory',2.8,[[0,{}],[.25,{y:-.2,rx:.05,nx:.3,fL:paw(0,0,0),fR:paw(0,0,0),bL:paw(0,0,0),bR:paw(0,0,0)}],[.75,up()],[1.2,{...up(),fL:paw(-.1,.46,.3,-.6,1),fR:paw(-.1,.46,.3,-.6,1)}],
-            [tH,{...up(),y:.02,ry:0,rx:-.7,bL:paw(0,.05,-.1,.6,1),bR:paw(0,.05,-.1,.6,1)}],[tH+sT/2,{...up(),y:.32,ry:TAU/2,rx:-.4,bL:paw(0,.1,-.2,.8,1),bR:paw(0,.1,-.2,.8,1)}],[tLd,{...up(),y:.02,ry:TAU,rx:-.6,bL:paw(0,0,0),bR:paw(0,0,0)}],
-            [tLd+.3,{...up(),ry:TAU}],[2.8,{...up(),ry:TAU,fL:paw(-.1,.46,.3,-.6,1),fR:paw(-.1,.46,.3,-.6,1)}]],(t,g)=>{ B.chest.scale.setScalar(1+.02*SIN(t*TAU*1.5)); },fl,1.6); }
+        { const eu=(pitch,yaw)=>{ const m=new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch,yaw,0,'YXZ')), e=new T.Euler().setFromRotationMatrix(m,'XYZ'); return {rx:e.x,ry:e.y,rz:e.z}; };
+          const up=(yaw,w)=>({y:.02,z:0,...eu(-1.2,yaw),nx:.3,hx:.2,t0x:-.2,tx:-.1,fL:paw(.07+(w||0),.4+(w||0)*.5,.25,-.5,1),fR:paw(.07+(w||0),.4+(w||0)*.5,.25,-.5,1),bL:paw(-.09,0,0),bR:paw(-.09,0,0)});
+          const K=[[0,{}],[.25,{y:-.2,rx:.05,nx:.3,fL:paw(0,0,0),fR:paw(0,0,0),bL:paw(0,0,0),bR:paw(0,0,0)}],[.75,up(0)],[1.0,up(0,.05)],[1.2,up(0)]];
+          for(let k=1;k<=16;k++){ const u=k/16, e=u*u*(3-2*u); K.push([1.2+u*1.1,up(e*TAU)]); }
+          K.push([2.55,up(TAU,.05)],[3,up(TAU)]);
+          mk('victory','Victory',3,K,(t,g)=>{ B.chest.scale.setScalar(1+.02*SIN(t*TAU*1.5)); },null,1.6); }   /* pirouette: a smooth full turn about the vertical, arms apart, hind toes in place */
         { const sit={y:-.33,rx:-.62,nx:.75,hx:.25,t0x:-1.0,tx:-.05,fL:paw(-.01,0,-.16),fR:paw(-.01,0,-.16),bL:paw(.06,-.105,.14,-1.2),bR:paw(.06,-.105,.14,-1.2),shut:.55};
           mk('defeat','Defeat',3,[[0,{}],[.5,{y:-.1,rx:.06,nx:.5,hx:.2,t0x:-.5,shut:.2}],[1.5,sit],[3,{...sit,nx:.85,hx:.3}]],(t,g)=>{ const h=clamp01((t-1.5)/.5); B.chest.scale.setScalar(1+.025*SIN(t*TAU/2.2)*h); if(t>1.2){ rz('ear1L',.4*h); rz('ear1R',-.4*h); } }); }
+        /* tongue: a pink flattened ball riding on the jaw bone, shown only on frames where a clip calls tg(). It stays hidden for every other clip
+           (object.userData.gen counts pose calls; the tongue is visible only when its own stamp equals it). tg(len 0..1, ang): ang > 0 tips the tongue down. */
+        const tongueM=(()=>{ if(!B.jaw) return null; const m=new T.Mesh(new T.SphereGeometry(1,18,10),new T.MeshStandardMaterial({color:0xd4707a,roughness:.45})); m.scale.set(.021,.007,.05); m.position.set(0,.004,.09); m.visible=false;
+          m.updateMatrixWorld=function(f){ let r=this; while(r.parent) r=r.parent; this.visible=this.userData.gen===r.userData.gen; T.Object3D.prototype.updateMatrixWorld.call(this,f); }; B.jaw.add(m); return m; })();
+        const tg=(len,ang)=>{ if(!tongueM) return; let r=tongueM; while(r.parent) r=r.parent; tongueM.userData.gen=r.userData.gen; tongueM.position.set(0,.004-.018*len*Math.sin(ang||0)-.004,.085+.05*len); tongueM.rotation.set(ang||0,0,0); tongueM.scale.set(.021,.007,.03+.04*len); };
+        /* drinking: crouch with the front down, only the muzzle over the bowl (forehead stays above the rim), the tongue shoots out, tips down into the water and curls back,
+           about 3.5 laps a second; a pause with the head up, then more laps. Loops on the last pose. */
+        { const DK={bz:.62,...(window.DRK||{})}, dr={y:-.2,rx:.3,nx:.62,n2x:.36,hx:.3,t0x:-.5,tx:-.05,fL:paw(.04,0,-.08),fR:paw(.04,0,-.08),bL:paw(0,0,0),bR:paw(0,0,0),...(window.DRP||{})};
+          const up={...dr,y:-.12,rx:.12,nx:.35,n2x:.2,hx:-.05};
+          mk('drink','Drinking water',4.2,[[0,{}],[.5,{y:-.06,nx:.25,hx:-.1,fL:paw(.02,0,-.04),fR:paw(.02,0,-.04)}],[1.3,dr],[2.5,dr],[2.9,up],[3.3,up],[3.7,dr],[4.2,dr]],(t,g)=>{
+            propShow('bowl',makeBowl,0,0,DK.bz,0,1.0);
+            const lap=(t>1.3&&t<2.5)||t>3.7, e=lap?Math.min(1,(t<2.5?t-1.3:t-3.7)/.25):0, p=(t*3.5)%1, w=.5+.5*SIN(t*TAU*3.5), cs=Math.cos(t*TAU*3.5);
+            B.neck.rotation.x+=.04*SIN(t*TAU*3.5)*e; if(typeof gape==='function'&&e>0) gape((.05+.08*w)*e);
+            if(e>0) tg(.35+.65*Math.max(0,SIN(Math.PI*Math.min(1,p/.8))),(.15+.5*cs)*e);
+            else if(t>2.9&&t<3.3){ const q=Math.max(0,SIN((t-2.9)*TAU*2.5)); if(typeof gape==='function') gape(.1*q); tg(.5*q,.1); } },null,1.4); }
+        /* ---- groom: sit, lick the right forepaw, wash the face with it (three strokes up over the ear), then lick the chest and settle. Tune with window.GRM. */
+        { const sit={y:-.33,rx:-.62,nx:.5,hx:.1,t0x:-.9,tx:-.05,fL:paw(-.01,0,-.16),fR:paw(-.01,0,-.16),bL:paw(.06,-.105,.14,-1.2),bR:paw(.06,-.105,.14,-1.2)};
+          const P=()=>({pw:[-.15,.5,.32,-.5],ww:[-.15,.72,.22,-.4],hd:{nx:.75,n2x:.2,hx:.3,ny:-.3},ch:{nx:1.0,n2x:.3,hx:.45,ny:-.2,rx:-.5},...(window.GRM||{})});
+          const kg=()=>{ const p=P(), pw=(a)=>paw(a[0],a[1],a[2],a[3],1), lick={...sit,...p.hd,fR:pw(p.pw),shut:.5}, K=[[0,{}],[.7,{...sit,nx:.3,hx:.0}],[1.2,lick],[2.8,lick]];
+            for(let k=0;k<3;k++){ const t0=3.0+k*.62; K.push([t0,{...lick,fR:pw(p.ww),nz:-.2,hz:-.25,shut:.8}],[t0+.31,{...lick,fR:pw(p.pw),shut:.7}]); }
+            K.push([4.95,{...sit,nx:.4,hx:.1}],[5.3,{...sit,...p.ch,shut:.4}],[6.5,{...sit,...p.ch,shut:.4}],[6.9,{...sit,nx:.3,hx:.0}],[7.5,{}]); return K; };
+          const ex=(t,g)=>{ const lk=(t>1.3&&t<2.8)||(t>5.4&&t<6.5), q=Math.max(0,SIN(t*TAU*2.8));
+            if(lk){ B.head.rotation.x+=.05*SIN(t*TAU*2.8); if(typeof gape==='function') gape(.1*q); tg(.2+.8*q,.1); }
+            if(t>3&&t<4.85){ const c=((t-3)/.62)%1; B.head.rotation.z+=.04*SIN(c*TAU); }
+            B.chest.scale.setScalar(1+.015*SIN(t*TAU/1.6)); };
+          const gm=mk('groom','Groom (lick paw, wash face)',7.5,kg(),ex); gm.pose=t=>keyed(kg(),ex)(t); }
+        /* ---- startled: a sudden hop straight up (ballistic, 0.52 rig units = 15 cm), legs stiff and splayed, back arched, tail puffed, then it lands stiff and freezes, ears back, trembling, before relaxing. */
+        { const G2=9.81/M, tTO=.14, yTO=-.12, vy=Math.sqrt(2*G2*.52), yL=-.02, tau=(vy+Math.sqrt(vy*vy+2*G2*(yTO-yL)))/G2, tL=tTO+tau, vz=-.5;
+          const air={rx:-.1,nx:-.2,hx:-.2,flex:.2,t0x:.9,tx:.3,fL:paw(.12,.25,.3,-.3,1),fR:paw(.12,.25,.3,-.3,1),bL:paw(.12,.2,-.2,.4,1),bR:paw(.12,.2,-.2,.4,1)};
+          const F={y:-.03,z:vz*tau,rx:.04,flex:.2,nx:.05,n2x:.0,hx:.1,ny:.3,t0x:.9,tx:.35,fL:paw(.07,0,.06),fR:paw(.07,0,.06),bL:paw(.07,0,0),bR:paw(.07,0,0)};
+          const K=[[0,{}],[.1,{y:-.1,rx:.12,nx:.1,hx:.0,flex:.05,fL:paw(0,0,.04),fR:paw(0,0,.04),bL:paw(0,0,.1),bR:paw(0,0,.1)}],[tTO,{y:yTO,rx:.1,flex:.05,fL:paw(0,0,.04),fR:paw(0,0,.04),bL:paw(0,0,.1),bR:paw(0,0,.1),ease:'out'}],
+            [tTO+tau*.45,{y:.3,...air}],[tL-.02,{y:.0,...air,flex:.25}],[tL,{...F,y:-.02,flex:.25,ease:'in'}],[tL+.15,F],[2.4,F],[3.0,{}]];
+          const ov=t=>t>=tTO&&t<=tL?[yTO+vy*(t-tTO)-.5*G2*(t-tTO)*(t-tTO),vz*(t-tTO)]:null;
+          const stc=mk('startled','Startled (jump and freeze)',3.0,K,(t,g)=>{ const pf=ramp01(t,tTO,tTO+.1)*(1-ramp01(t,2.4,3.0)); B.tail0.scale.set(1+.9*pf,1+.9*pf,1);
+            const fr=(t>tL+.1&&t<2.5)?1:0; if(fr){ B.hips.rotation.z+=.012*SIN(t*TAU*9); B.chest.scale.setScalar(1+.02*SIN(t*TAU*7)); }
+            rz('ear1L',.45*pf); rz('ear1R',-.45*pf); shut(0); },ov,1.5); stc.follow=t=>{ const o=ov(t); return [.6*(o?o[0]:0)]; }; }
+        /* ---- shove lunge: the cat doing the shoving. Coil low behind, explode forward on a low arc with the front paws reaching, hit with the shoulder and head, hold the push, recover. About 1.1 rig units of travel. */
+        { const co={y:-.2,z:-.1,rx:.16,nx:.3,hx:.1,t0x:.3,fL:paw(0,0,-.05),fR:paw(0,0,-.05),bL:paw(0,0,.12),bR:paw(0,0,.12)};
+          const ex={y:-.04,z:.35,rx:.0,nx:.0,hx:-.05,t0x:.1,fL:paw(0,.12,.55,-.3,1),fR:paw(0,.12,.55,-.3,1),bL:paw(0,.06,-.45,.9,1),bR:paw(0,.06,-.45,.9,1)};
+          const hit={y:-.14,z:.85,rx:.22,nx:.12,hx:.15,t0x:.2,fL:paw(0,0,.3),fR:paw(0,0,.3),bL:paw(0,0,-.1,.3),bR:paw(0,0,-.1,.3)};
+          mk('shovelunge','Shove lunge',1.2,[[0,{}],[.22,co],[.3,{...co,y:-.22,z:-.14,rx:.2}],[.42,{...ex,ease:'out'}],[.52,{...hit,ease:'out'}],[.82,{...hit,y:-.12,z:.9}],[1.2,{y:0,z:.9,rx:.04,fL:paw(0,0,.9),fR:paw(0,0,.9),bL:paw(0,0,.9),bR:paw(0,0,.9)}]],(t,g)=>{ B.chest.scale.setScalar(1+.015*SIN(t*TAU*3)*ramp01(t,.5,.6)); },null,1.7); }
+        /* ---- paw stamp: a small deliberate stomp, right paw then left. Lift, a beat in the air, press down firmly with a little dip of the body and head. */
+        { const b={y:-.02,rx:.05,nx:.15,hx:.05,t0x:-.2,...stand4()}, ds=(L,o)=>{ const d={...b,y:-.1,rx:.1,nx:.3,hx:.1}; d[L]=paw(0,0,.14); return d; }, lf=(L)=>{ const d={...b,y:-.01,rx:.02,nx:.1,hx:-.05,x:L==='fR'?.01:-.01}; d[L]=paw(0,.17,.12,-.35); return d; };
+          mk('stamp','Paw stamp',1.3,[[0,{}],[.15,lf('fR')],[.27,{...lf('fR'),y:0,fR:paw(0,.19,.14,-.4)}],[.34,{...ds('fR'),ease:'in'}],[.44,ds('fR')],[.62,{...b}],[.77,lf('fL')],[.89,{...lf('fL'),fL:paw(0,.19,.14,-.4)}],[.96,{...ds('fL'),ease:'in'}],[1.06,ds('fL')],[1.3,{}]],null,null,1.4); }
+        /* ---- chomp: head low over the food, three quick bites (jaw shut hard, head dips with each), chew with the jaw to the side, swallow (head up), lick the lips. */
+        { const lo={y:-.1,rx:.14,nx:.5,n2x:.3,hx:.2,t0x:-.3,...stand4(.05)};
+          mk('chomp','Eat / chomp',2.2,[[0,{}],[.3,lo],[1.1,lo],[1.35,{...lo,nx:.2,n2x:.1,hx:-.05,y:-.05}],[1.55,{...lo,nx:.15,n2x:.1,hx:-.1,y:-.04}],[2.2,{}]],(t,g)=>{ const bt=t>.4&&t<1.1, c=Math.max(0,SIN((t-.4)*TAU*3.2)), ch=t>=1.1&&t<1.45?Math.max(0,SIN((t-1.1)*TAU*4)):0;
+            if(bt){ if(typeof gape==='function') gape(.42*(1-c)+.02); B.head.rotation.x+=.1*c; B.neck.rotation.x+=.05*c; }
+            else if(ch>0){ if(typeof gape==='function') gape(.08*ch); B.head.rotation.y+=.1*SIN((t-1.1)*TAU*2); }
+            if(t>1.6&&t<2.0){ const q=Math.max(0,SIN((t-1.6)*TAU*2.5)); if(typeof gape==='function') gape(.12*q); tg(.8*q,.4); } shut(t>1.3&&t<1.6?.7:0); },null,1.4); }
         /* jump landing: touchdown with the front paws first, the legs soak it up into a crouch, then rise. Starts at the moment of contact so it follows the jump's flight. */
         mk('landing','Jump landing',.6,[[0,{y:.14,z:0,rx:.15,nx:.1,hx:-.1,t0x:-.3,fL:paw(0,0,.08),fR:paw(0,0,.08),bL:paw(0,.14,.1,.5,1),bR:paw(0,.14,.1,.5,1)}],
           [.12,{y:-.2,z:.02,rx:.1,nx:.3,hx:.0,t0x:-.1,fL:paw(0,0,.06),fR:paw(0,0,.06),bL:paw(0,0,.1),bR:paw(0,0,.1),ease:'out'}],[.28,{y:-.18,z:.02,rx:.08,nx:.25,fL:paw(0,0,.06),fR:paw(0,0,.06),bL:paw(0,0,.1),bR:paw(0,0,.1)}],
@@ -2335,7 +2388,7 @@ function moreClips(K,base){
           mk('burst','Start-line burst',t0+sF+.3,[[0,{}],[.5,set],[.8,{...set,x:.012}],[.9,{...set,x:-.012}],[t0-.06,{...set,y:-.2,rx:.28}],
             [t0,{y:.05,z:0,rx:-.15,nx:-.1,hx:-.1,t0x:-.4,fL:paw(0,.2,.45,-.4,1),fR:paw(0,.2,.45,-.4,1),bL:paw(0,0,-.1,.5,0),bR:paw(0,0,-.1,.5,0),ease:'out'}],
             [t0+sF/2,{y:.17,z:.55,rx:-.12,nx:-.1,hx:-.1,t0x:-.4,fL:paw(0,.3,.5,-.5,1),fR:paw(0,.3,.5,-.5,1),bL:paw(0,.08,-.4,.9,1),bR:paw(0,.08,-.4,.9,1)}],
-            [t0+sF,{y:.05,z:1.1,rx:-.05,nx:0,hx:0,t0x:-.4,fL:paw(0,0,1.18),fR:paw(0,0,1.18),bL:paw(0,.1,1.05,.5,1),bR:paw(0,.1,1.05,.5,1),ease:'in'}],
+            [t0+sF,{y:.05,z:1.1,rx:-.05,nx:0,hx:0,t0x:-.4,fL:paw(0,0,1.18),fR:paw(0,0,1.18),bL:paw(0,0,1.1),bR:paw(0,0,1.1),ease:'in'}],
             [t0+sF+.3,{y:-.04,z:1.1,rx:.04,fL:paw(0,0,1.18),fR:paw(0,0,1.18),bL:paw(0,0,1.1),bR:paw(0,0,1.1)}]],null,fl,2.4); } }
 
       /* ---- fall over: wobble, catch, knees go, hind end first, flop and bounce, lie there, roll to the chest, push up, shake it off */
@@ -2423,9 +2476,10 @@ function moreClips(K,base){
          the end of Climb up onto fence and the start of Jump off fence, so the three join with no pop. amp 0 = standing, 1 = full stride.
          Stance feet move back at 1.2 rig units/s (ex / (duty T1)), so the rail slides back at amp * 1.2 and the paws stay put on it. */
       const RW=.2, RX=.03, FWT=.62, FWD=.74, FWEX=1.2*FWT*FWD, FWTD={bL:0,fL:.25,bR:.5,fR:.75}, ezf=x=>{ x=clamp01(x); return x*x*(3-2*x); };
+      let RO=0;   /* height offset of the rail above the fence height; only the Walk on a rail clip (railgait) uses it, for branches */
       const pr=(l,y,z,p,h)=>paw(RX-Math.abs(LEG0[l][0]),y-.008,z,p,h);
       const fw=(ph,amp,zOff)=>{ const a=ph*TAU;
-        move(FH-.04+.012*amp*Math.cos(a*2),zOff); B.hips.position.x+=.03*amp*SIN(a); ry('hips',.05*amp*SIN(a)); rz('hips',.04*amp*SIN(a));
+        move(FH+RO-.04+.012*amp*Math.cos(a*2),zOff); B.hips.position.x+=.03*amp*SIN(a); ry('hips',.05*amp*SIN(a)); rz('hips',.04*amp*SIN(a));
         for(const n of ['lumbar','spine','chest']) ry(n,-.04*amp*SIN(a));
         rx('neck',.18); rx('head',.12); ry('neck',.06*amp*SIN(a+.6));
         for(const leg in FWTD){ const n=leg[0], L=leg[1], sg=L==='L'?1:-1, p=((ph-FWTD[leg])%1+1)%1; let f,dy=0;
@@ -2433,27 +2487,220 @@ function moreClips(K,base){
           const A3=def(n+'3'+L).pos;
           { const raw=pp=>{ pp=((pp%1)+1)%1; if(pp<FWD) return [.5-pp/FWD,0]; const q=(pp-FWD)/(1-FWD), qq=Math.min(1,q/.8); return [-.5+ezf(qq),Math.pow(SIN(Math.PI*qq),1.3)*.075*(n==='f'?1:.85)]; };
             f=0; dy=0; for(let k=-3;k<=3;k++){ const r=raw(p+k*.012); f+=r[0]/7; dy+=r[1]/7; } dy*=amp; }   /* 7-sample average over about 8% of the cycle: foot speed changes smoothly where stance meets swing */
-          solve3(leg,V([sg*RX,A3[1]+FH-.008+dy,A3[2]+zOff+f*FWEX*amp]));
+          solve3(leg,V([sg*RX,A3[1]+FH+RO-.008+dy,A3[2]+zOff+f*FWEX*amp]));
           flat(n+'3'+L,0); }
         tail((nm,i)=>{ rx(nm,i?-.03:-.25); ry(nm,.42*amp*SIN(a-i*.7+1)); }); };
       const walkDist=(t0,t1,ampf)=>{ let d=0; const N=Math.max(1,Math.ceil((t1-t0)/.02)), h=(t1-t0)/N; for(let i=0;i<N;i++) d+=1.2*ampf(t0+(i+.5)*h)*h; return d; };
       const railLen=14;
       /* ---- walk on fence (loops in place; the rail slides back under the paws) */
       { const wf=C('fencewalk','Walk on fence',FWT*3,(u,t)=>{ fw(((t/FWT)%1+1)%1,1,0); fenceBox(RW,-7-(1.2*t)%1,railLen); }); wf.wide=1.4; catExtra.push(wf); }
-      /* ---- swim: dog paddle. Body floats with the back and head above a water slab (the studio box prop, widened), diagonal pairs of paws paddle
-         in loops below the surface, head up, tail trails, gentle bob and roll. */
-      { const D=2.4, W=1.2, WL=.3;
-        const sw=C('swim','Swim',D,(u,t)=>{ const ph=((t/1.0)%1+1)%1, a=ph*TAU;
-          move(-.3+.025*SIN(a*2),0); rz('hips',.05*SIN(a)); ry('hips',.03*SIN(a+1)); for(const n of ['lumbar','spine','chest']) rz(n,.03*SIN(a));
-          rx('hips',-.06); rx('neck',-.32+.04*SIN(a*2)); rx('head',.18); ry('neck',.1*SIN(a+.8));
-          const ph4={fL:0,bR:0,fR:.5,bL:.5};
-          for(const leg in ph4){ const n=leg[0], L=leg[1], sg=L==='L'?1:-1, q=((ph-ph4[leg])%1+1)%1*TAU, A3=def(n+'3'+L).pos;
-            const stroke=Math.cos(q), lift=Math.max(0,Math.sin(q));
-            solve3(leg,V([sg*(RX+.06),A3[1]-.02+.1*lift*0,A3[2]+.22*stroke*(n==='f'?1:.8)+(n==='f'?.12:-.05)]).add(V([0,.14*lift-.05,0])));
-            flat(n+'3'+L,.5); }
-          tail((nm,i)=>{ rx(nm,i?-.03:-.3); ry(nm,.25*SIN(a-i*.7+1)); });
-          const pr=B.prop; if(pr){ const W0=Math.max(rig.girth*3.2,rig.hips[1]*.7), L0=rig.ledge.D+.18*rig.hips[1], h0=rig.ledge.h, th=.9, len=5;
-            pr.scale.set(5/W0,th/h0,len/L0); pr.rotation.set(0,0,0); pr.position.set(0,WL-th,.2-len/2); } });
+      { const rg=C('railgait','Walk on a rail (amplitude from window.RAIL_AMP, 0 = stand)',FWT,(u,t)=>{ RO=window.RAIL_OFF||0; try{ fw(((t/FWT)%1+1)%1,window.RAIL_AMP??1,0); } finally{ RO=0; } }); rg.wide=1.4; catExtra.push(rg); }
+      /* ---- joining a procedural gait to keyed jumps: snapshot every bone after one pose, after the other, then mix (quaternion slerp) ---- */
+      const bonesAll=Object.values(B).filter(o=>o&&o.isBone), snapB=()=>bonesAll.map(b=>[b.position.x,b.position.y,b.position.z,b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w,b.scale.x,b.scale.y,b.scale.z]);
+      const REST0=snapB(), putB=S=>bonesAll.forEach((b,i)=>{ const a=S[i]; b.position.set(a[0],a[1],a[2]); b.quaternion.set(a[3],a[4],a[5],a[6]); b.scale.set(a[7],a[8],a[9]); });
+      const mixB=(A,Cs,s)=>bonesAll.forEach((b,i)=>{ const a=A[i],c=Cs[i]; b.position.set(lerp(a[0],c[0],s),lerp(a[1],c[1],s),lerp(a[2],c[2],s)); b.quaternion.set(a[3],a[4],a[5],a[6]).slerp(new T.Quaternion(c[3],c[4],c[5],c[6]),s); b.scale.set(lerp(a[7],c[7],s),lerp(a[8],c[8],s),lerp(a[9],c[9],s)); });
+      const evB=f=>{ putB(REST0); f(); return snapB(); }, joinB=(fa,fb,s)=>{ const A=evB(fa), Cs=evB(fb); mixB(A,Cs,s); };
+      /* ---- jumps onto and off a box at walk speed, at any angle. The Walk gait at its real speed (0.5 m/s, same stride as Walk), a short gather, one ballistic leap that keeps the forward speed (no slowing),
+         front paws first; on the box the gait carries on with the floor raised to the box top (FLR). The cat stays in place and the box slides past at walk speed (like Walk on fence).
+         ang = how far the box is turned from square to the cat's heading, in degrees, any value (a square slab is used, so it is folded into -45..45 degrees: the cat jumps where its heading crosses the near edge, and the
+         take-off and landing distances grow with |tan(ang)| so all four paws still clear the slanted edge). Clips: 0, 30, -30 and 45 degrees; window.BXJ.ang overrides, BXJ.T0 / BXJ.vW tune. */
+      const norm90=d=>((d+45)%90+90)%90-45;
+      const boxGeom=(angDeg)=>{ const P={T0:1.6,vW:.5,...(window.BXJ||{})}, a=norm90(angDeg), th=a*Math.PI/180, tn=Math.abs(Math.tan(th))*.2, hB=(P.h!=null?P.h:rig.ledge.h), Gb=9.81/M, vW=P.vW;
+        return {P,th,tn,hB,Gb,vW,gT:gaitAt(vW).T,vU:vW/M,fpz:LEG0.fL[2],bpz:LEG0.bL[2],T0:P.T0,len:8}; };
+      const wkB=(t,fl,G)=>{ FLR.y=fl; try{ loco(t/G.gT,G.vW); } finally{ FLR.y=0; } };
+      const boxProp=(G,z,flip)=>{ if(B.prop){ B.prop.rotation.set(0,G.th+(flip?Math.PI:0),0); B.prop.position.set(0,0,z); B.prop.scale.set(G.len/W0,1,G.len/L0); } };
+      const mkBoxUp=(id,name,angDeg)=>{ const y0=.06, geo=()=>{ const G=boxGeom(window.BXJ&&window.BXJ.ang!=null?window.BXJ.ang:angDeg), {hB,Gb}=G;
+          const vy=Math.sqrt(2*Gb*(hB+.2-y0)), tau=(vy+Math.sqrt(vy*vy-2*Gb*(hB-y0)))/Gb, zfT=G.fpz+.3+G.tn, zfL=G.bpz-.15-G.tn; Object.assign(G,{vy,tau,zfT,zfL,vJ:(zfT-zfL)/tau,tL:G.T0+tau,y0}); return G; };
+        const ST={y:y0,rx:-.3,nx:-.1,hx:-.15,t0x:.2,fL:paw(0,.12,.3,-.3,1),fR:paw(0,.12,.3,-.3,1),bL:paw(0,.02,-.2,.6,1),bR:paw(0,.02,-.2,.6,1)};
+        const CR={y:-.17,rx:.15,nx:.25,hx:.05,t0x:.1,fL:paw(0,0,.05),fR:paw(0,0,.05),bL:paw(0,0,.12),bR:paw(0,0,.12)}, GT=.12, TB=.22;
+        const pre=keyed([[0,CR],[GT,{...ST,ease:'out'}]],null,null);
+        const fl=G=>keyed([[0,ST],[G.tau*.5,{rx:-.25,nx:-.15,hx:-.2,t0x:.3,fL:paw(0,.3,.55,-.4,1),fR:paw(0,.3,.55,-.4,1),bL:paw(0,.15,-.4,.9,1),bR:paw(0,.15,-.4,.9,1)}],
+          [G.tau,{rx:0,nx:.05,hx:-.05,t0x:.1,fL:paw(0,.02,.3,-.1,1),fR:paw(0,.02,.3,-.1,1),bL:paw(0,.12,-.25,.6,1),bR:paw(0,.12,-.25,.6,1)}]],null,s=>[y0+G.vy*s-.5*G.Gb*s*s,0]);
+        const zfOf=(G,t)=>t<G.T0?G.zfT+G.vU*(G.T0-t):t<G.tL?G.zfT-G.vJ*(t-G.T0):G.zfL-G.vU*(t-G.tL);
+        const g0=geo(); const bj=C(id,name,g0.tL+1.7,()=>{}); bj.wide=1.8; bj.ang=angDeg;
+        bj.startFor=d=>{ const G=geo(); return G.T0-(d-G.zfT)/G.vU; }; bj.rootZ=t=>{ const G=geo(); return zfOf(G,0)-zfOf(G,t); }; bj.endAt=()=>geo().tL+.6; bj.takeoffMin=()=>geo().zfT;
+        const yAt=(t,G)=>t<G.T0-GT?0:t<G.T0?-.1:t<G.tL?y0+G.vy*(t-G.T0)-.5*G.Gb*(t-G.T0)**2:G.hB;
+        bj.pose=t=>{ const G=geo(), tc=G.T0-GT, F=fl(G), zf=zfOf(G,t);
+          if(t<tc-TB) wkB(t,0,G); else if(t<tc) joinB(()=>wkB(t,0,G),()=>pre(0),smooth((t-(tc-TB))/TB)); else if(t<G.T0) pre(t-tc); else if(t<G.tL) F(t-G.T0);
+          else if(t<G.tL+.2) joinB(()=>F(G.tau),()=>wkB(t,G.hB,G),smooth((t-G.tL)/.2)); else wkB(t,G.hB,G);
+          boxProp(G,zf,false); };
+        bj.follow=t=>{ const G=geo(); return [.6*yAt(t,G)]; }; bj.jump=g0; catExtra.push(bj); return bj; };
+      mkBoxUp('boxjump','Leap onto a box (at walk speed)',0); mkBoxUp('boxjump30','Leap onto a box, box turned 30°',30); mkBoxUp('boxjumpm30','Leap onto a box, box turned -30°',-30); mkBoxUp('boxjump45','Leap onto a box, box turned 45°',45);
+      const mkBoxDown=(id,name,angDeg)=>{ const geo=()=>{ const G=boxGeom(window.BXJ&&window.BXJ.ang!=null?window.BXJ.ang:angDeg), {hB,Gb}=G; const y1=hB+.04, vy=2.0, tau=(vy+Math.sqrt(vy*vy+2*Gb*y1))/Gb, T0=1.3;
+          Object.assign(G,{y1,vy,tau,T0,tL:T0+tau,zeT:G.fpz+.12+G.tn}); return G; };
+        const CRd=G=>({y:G.hB-.12,rx:.15,nx:.25,hx:.05,t0x:.1,fL:paw(0,0,.05,0,1),fR:paw(0,0,.05,0,1),bL:paw(0,0,.1,0,1),bR:paw(0,0,.1,0,1)});
+        const STd=G=>({y:G.y1,rx:-.2,nx:0,hx:-.1,t0x:.2,fL:paw(0,.12,.35,-.3,1),fR:paw(0,.12,.35,-.3,1),bL:paw(0,.02,-.2,.6,1),bR:paw(0,.02,-.2,.6,1)});
+        const fl=G=>keyed([[0,STd(G)],[G.tau*.5,{rx:.05,nx:.1,hx:0,t0x:.2,fL:paw(0,.1,.45,-.3,1),fR:paw(0,.1,.45,-.3,1),bL:paw(0,.12,-.3,.7,1),bR:paw(0,.12,-.3,.7,1)}],
+          [G.tau,{rx:.12,nx:.15,hx:.05,t0x:.1,fL:paw(0,0,.3,-.1,1),fR:paw(0,0,.3,-.1,1),bL:paw(0,.06,-.2,.5,1),bR:paw(0,.06,-.2,.5,1)}]],null,s=>[G.y1+G.vy*s-.5*G.Gb*s*s,0]);
+        const g0=geo(), GT=.12, TB=.22, bd=C(id,name,g0.tL+1.5,()=>{}); bd.wide=1.8; bd.ang=angDeg;
+        bd.startFor=d=>{ const G=geo(); return G.T0-(d-G.zeT)/G.vU; }; bd.rootZ=t=>geo().vU*t; bd.endAt=()=>geo().tL+.6; bd.takeoffMin=()=>geo().zeT;
+        const yAt=(t,G)=>t<G.T0-GT?G.hB:t<G.T0?G.hB-.05:t<G.tL?G.y1+G.vy*(t-G.T0)-.5*G.Gb*(t-G.T0)**2:0;
+        bd.pose=t=>{ const G=geo(), tc=G.T0-GT, F=fl(G), ze=G.zeT+G.vU*(G.T0-t), pre=keyed([[0,CRd(G)],[GT,{...STd(G),ease:'out'}]],null,null);
+          if(t<tc-TB) wkB(t,G.hB,G); else if(t<tc) joinB(()=>wkB(t,G.hB,G),()=>pre(0),smooth((t-(tc-TB))/TB)); else if(t<G.T0) pre(t-tc); else if(t<G.tL) F(t-G.T0);
+          else if(t<G.tL+.2) joinB(()=>F(G.tau),()=>wkB(t,0,G),smooth((t-G.tL)/.2)); else wkB(t,0,G);
+          boxProp(G,ze,true); };
+        bd.follow=t=>{ const G=geo(); return [.6*yAt(t,G)]; }; bd.jump=g0; catExtra.push(bd); return bd; };
+      mkBoxDown('boxjumpoff','Jump off a box (at walk speed)',0); mkBoxDown('boxjumpoff30','Jump off a box, box turned 30°',30);
+      /* ---- climb onto a ledge / box at walk pace, any height and any angle. It keeps the existing Climb a ledge motion (front paws reach up onto the top, the body hauls over, the hind paws follow one by one)
+         but the cat walks in at walk speed (no stop and crouch), the haul is retimed to about the walk pace, and it carries on walking on the top.
+         The ledge is the slab Walk gait meets: it slides toward the cat at walk speed (like Walk on fence), then holds still for the climb. ang = how far the ledge face is turned from square (any value, folded to -45..45);
+         each paw's path is shifted by -x*tan(ang) so the left and right paws meet the slanted edge at their own place. window.BXJ = {h, ang} overrides height and angle (same hook the box leaps use). */
+      const mkLedgeUp=(id,name,angDeg,vDef)=>{ if(!(B.prop&&rig.ledge)) return null;
+        /* speed: the approach is the gait at the cat's own speed (window.BXJ.vW, m/s; default walk 0.5), the haul takes D/speed (0.4 to 0.85 s) and anything the haul cannot cover of that speed is kept as forward root motion,
+           so the cat is not slowed: it leaves the ledge at the speed it came in. */
+        const geoL=()=>{ const P={vW:vDef||.5,...(window.BXJ||{})}, a=norm90(P.ang!=null&&window.BXJ?P.ang:angDeg), th=a*Math.PI/180, h=(P.h!=null?P.h:rig.ledge.h), D=rig.ledge.D, r=reach, z0=-D/2, vW=Math.min(3.4,Math.max(.4,P.vW)), vU=vW/M;
+          const TCL=Math.min(.85,Math.max(.4,D/vU)), rc=Math.max(0,vU-D/TCL), TA=Math.max(.35,Math.min(1,2.6/vU)), TBL=.18, tc=TA+TBL, te=tc+TCL, TOUT=.2, RT=vU*tc+D/2, xF=rc*TCL, from=def('prop').pos[2];
+          return {h,D,r,z0,th,tn:Math.tan(th),vW,vU,gT:gaitAt(vW).T,TA,TBL,TCL,tc,te,TOUT,RT,rc,xF,from,end:z0+D,onF:z0+.16*H+.14*H,onB:z0+D-.16*H+.1*H,len:8}; };
+        const tabs=G=>{ const {h,D,r,z0,end,onF,onB}=G; return {
+          F:[[0,z0,0],[.14,z0,0],[.23,onF,h],[.55,onF,h],[.63,end,h],[.78,end,h],[.9,onF,h],[.95,z0,0],[1,z0,0]],
+          Bk:[[0,z0,0],[.25,z0,0],[.33,z0+.45*(onB-z0),0],[.52,z0+.45*(onB-z0),0],[.61,onB,h],[.66,onB,h],[.72,end,h],[.78,end,h],[.86,z0,0],[1,z0,0]],
+          Bd:[[0,0,z0,0],[.1,-.2*r,z0,.08],[.23,.25*h,z0+.12*D,-.62],[.33,.1*h,z0+.24*D,-.72],[.44,.65*h,z0+.4*D,-.58],[.55,1.0*h,z0+.56*D,-.34],[.62,.86*h,z0+.68*D,-.06],[.67,.8*h,z0+.84*D,.06],[.73,h,end,0],[.8,h,end,0],[.86,.72*h,z0+.3*D,.1],[.9,.45*h,z0+.18*D,-.14],[.95,0,z0+.03*D,-.06],[1,0,z0,0]] }; };
+        const climbAt=(u,G,ex)=>{ const T=tabs(G); let [hy,hz,th]=keys(T.Bd,u); hz-=ex; const paws=[];
+          for(const l of legs){ const n=l[0], L=l[1], lag=L==='R'?.028:0, [z,y,air]=track(n==='f'?T.F:T.Bk,clamp01(u-lag*SIN(Math.PI*u)),G.r*.3); paws.push([l,z-LEG0[l][0]*G.tn-ex,y,air]); }
+          [hy,hz]=fit(paws.map(([l,z,y,air])=>[l[0]+'1'+l[1],l[0]+'2'+l[1],l[0]+'3'+l[1],z,y,1-air*.8]),hy,hz,th);
+          body(hy,hz,th); for(const [l,z,y,air] of paws) plant(l,z,y,hy,hz,th,air*.6);
+          const look=hold(u,.04,.12,.2,.28); rx('neck',-th*.55-.35*look+.3*hold(u,.8,.86,.92,.98)); rx('head',-th*.3-.15*look); ry('head',.35*SIN(u*TAU*9)*hold(u,.7,.73,.76,.79));
+          tail((nm,i)=>rx(nm,.15*SIN(u*TAU*4-i)-(i?0:th*.4))); };
+        const walkAt=(t,G,fl,hz)=>{ FLR.y=fl; FLR.z=hz; try{ loco(t/G.gT,G.vW); } finally{ FLR.y=0; FLR.z=0; } };
+        const rootAt=(G,t)=>t<G.TA?G.vU*t:t<G.tc?G.vU*t+(G.D/2)*smooth((t-G.TA)/G.TBL):t<G.te?G.RT+G.rc*(t-G.tc):G.RT+G.xF+G.vU*(t-G.te);
+        const g0=geoL(), c=C(id,name,g0.te+g0.TOUT+1.0,()=>{}); c.wide=1.8; c.ang=angDeg;
+        c.pose=t=>{ const G=geoL(), uAt=tt=>lerp(.1,.73,clamp01((tt-G.tc)/G.TCL)), ex=t>=G.tc&&t<G.te?G.rc*(t-G.tc):0;
+          if(t<G.TA) walkAt(t,G,0,0);
+          else if(t<G.tc) joinB(()=>walkAt(t,G,0,0),()=>climbAt(.1,G,0),smooth((t-G.TA)/G.TBL));
+          else if(t<G.te) climbAt(uAt(t),G,ex);
+          else if(t<G.te+G.TOUT) joinB(()=>climbAt(.73,G,G.xF),()=>walkAt(t,G,G.h,G.end-G.xF),smooth((t-G.te)/G.TOUT));
+          else walkAt(t,G,G.h,G.end-G.xF);
+          if(B.prop){ const pz=t<G.tc?G.from+G.RT-rootAt(G,t):t<G.te?G.from-ex:G.from-G.xF-G.vU*(t-G.te); B.prop.rotation.set(0,G.th,0); B.prop.position.set(0,0,pz); B.prop.scale.set(G.len/W0,G.h/rig.ledge.h,G.len/L0); } };
+        c.startFor=d=>{ const G=geoL(); return (G.from+G.RT-d)/G.vU; }; c.rootZ=t=>{ const G=geoL(); return rootAt(G,t); }; c.endAt=()=>{ const G=geoL(); return G.te+G.TOUT; };
+        c.nearMin=()=>{ const G=geoL(); return G.from+G.RT-G.vU*G.TA; }; c.TA=()=>geoL().TA;
+        c.follow=t=>{ const G=geoL(); return [.6*G.h*smooth(clamp01((t-G.tc)/G.TCL))]; }; c.ledge=g0; catExtra.push(c); return c; };
+      mkLedgeUp('ledgeup','Climb onto a ledge (walk pace)',0); mkLedgeUp('ledgeup30','Climb onto a ledge, turned 30°',30); mkLedgeUp('ledgeupm30','Climb onto a ledge, turned -30°',-30); mkLedgeUp('ledgeup45','Climb onto a ledge, turned 45°',45);
+      mkLedgeUp('ledgeuptrot','Climb onto a ledge at a trot (1.4 m/s)',0,1.4); mkLedgeUp('ledgeuprun','Climb onto a ledge at a run (2.8 m/s)',0,2.8);
+      /* ---- jump up onto something tall (wall, roof edge, shed, branch ledge), height 0.9 to 3.2 rig units: the scramble sequence generalised to any height. Walk (or run) in at the cat's speed, slow to a crouch,
+         leap on a ballistic arc, front paws hook the top, hind paws scrabble up the face, pull up and stand on top facing forward. Heights: apex hips y = H - 1.18 (front paws reach the top), every hip height and wall-face
+         paw height after the hook is shifted by H - 1.7 (1.7 is the height the scramble was tuned for). window.BXJ = {h, vW} sets height and speed. */
+      const mkHighUp=(id,name,vDef,Hdef)=>{ if(!B.prop) return null;
+        const geoH=(Hov)=>{ const P={vW:vDef||.5,...(window.BXJ||{})}, f=Hov!=null?0:((window.BXJ&&P.f)||0), Hh=(Hov!=null?Hov:(window.BXJ&&P.h!=null)?P.h:Hdef)-f, vW=Math.min(3.4,Math.max(.4,P.vW)), vU=vW/M, Gh=9.81/M, yTO=-.1, yC=Math.max(.1,Hh-1.18), tTO=1.25, T1=1.0, zTO=.05, zC0=.63, vy0=Math.sqrt(2*Gh*(yC-yTO)), s1=vy0/Gh;
+          const TA=Math.max(.35,Math.min(1,2.6/vU)), TBL=Math.min(.45,.18+.04*vW), tc=TA+TBL;
+          return {Hh,f,vW,vU,Gh,sh:yC-.52,yTO,yC,tTO,T1,zTO,zC0,vy0,s1,tC:tTO+s1,TA,TBL,tc,RT:vU*TA+.5*vU*TBL,gT:gaitAt(vW).T,ZF:.95,len:6}; };
+        const keysH=G=>{ const {Hh,sh,yTO,yC,tTO,zTO,zC0,tC,ZF}=G, DS0=.1, top=(dz,dy)=>paw(0,Hh-.065+dy,ZF-.37+dz,-.4), face=(y,dz)=>paw(0,y+sh,ZF+.27+dz,.3), pp=(y,z)=>paw(0,y,z);
+          const STANDF={y:Hh-.04,z:1.5,rx:0,nx:.18,hx:.12,t0x:-.25,fL:pp(Hh-.008,1.5),fR:pp(Hh-.008,1.5),bL:pp(Hh-.008,1.5),bR:pp(Hh-.008,1.5)};   /* hips 0.55 past the edge so the hind paws stand on the top, not the lip */
+          return [[1,{y:-.2,z:-.05,rx:.1,nx:-.4,hx:-.4,t0x:-.35,bL:paw(0,0,.14),bR:paw(0,0,.14)}],
+            [tTO,{y:yTO,z:zTO,rx:-.5,nx:-.5,hx:-.5,t0x:-.4,fL:paw(0,.45,.45,-.2),fR:paw(0,.45,.45,-.2),bL:paw(0,.1,.2),bR:paw(0,.1,.2),ease:'out'}],
+            [tC,{y:yC,z:zC0,rx:-.95,nx:-.45,hx:-.45,t0x:-.2,fL:top(0,0),fR:top(0,0),bL:face(.3,0),bR:face(.45,0)}],
+            [2.05,{y:.4+sh,z:.62,rx:-1.1,nx:-.4,hx:-.4,t0x:-.1,fL:top(0,0),fR:top(0,0),bL:face(.65,0),bR:face(.3,0)}],
+            [2.3,{y:.42+sh,z:.64,rx:-1.08,fL:top(0,0),fR:top(0,0),bL:face(.3,0),bR:face(.7,0)}],
+            [2.55,{y:.45+sh,z:.66,rx:-1.05,fL:top(0,0),fR:top(0,0),bL:face(.75,0),bR:face(.35,0)}],
+            [2.9,{y:.95+sh,z:.7-DS0,rx:-.75,nx:-.2,hx:-.3,t0x:.1,fL:top(-.03,-.06),fR:top(-.03,-.06),bL:face(.8,.03),bR:face(.65,.03)}],
+            [3.1,{y:1.15+sh,z:.82-DS0*.7,rx:-.5,nx:-.1,hx:-.2,t0x:0,fL:paw(0,Hh-.03,.79,-.4),fR:paw(0,Hh-.03,.79,-.4),bL:face(.9,.03),bR:face(.75,.03)}],
+            [3.22,{y:1.32+sh,z:.9,rx:-.36,fL:pp(Hh-.008,.79),fR:pp(Hh-.008,.79),bL:paw(0,Hh+.24,1.0),bR:paw(0,Hh+.2,1.0)}],
+            [3.35,{y:1.4+sh,z:1.05,rx:-.25,nx:.05,hx:-.05,t0x:-.1,fL:pp(Hh-.008,.79),fR:pp(Hh-.008,.79),bL:pp(Hh+.1,1.45),bR:pp(Hh+.08,1.45)}],
+            [3.8,STANDF],[4.4,STANDF]]; };
+        const shiftK=(K,f)=>!f?K:K.map(([t,o])=>{ const n={...o}; if(typeof n.y==='number') n.y+=f; for(const l of ['fL','fR','bL','bR']) if(n[l]&&!n[l].h) n[l]={...n[l],y:n[l].y+f}; return [t,n]; });
+        const ovH=G=>{ const vz=(G.zC0-G.zTO)/G.s1; return t=>t>=G.tTO&&t<=G.tC?[G.f+G.yTO+G.vy0*(t-G.tTO)-.5*G.Gh*(t-G.tTO)**2,G.zTO+vz*(t-G.tTO)]:null; };
+        const rootH=(G,t)=>t<G.TA?G.vU*t:t<G.tc?G.vU*G.TA+G.vU*G.TBL*((t-G.TA)/G.TBL-.5*((t-G.TA)/G.TBL)**2):G.RT;
+        const g0=geoH(), c=C(id,name,g0.tc+3.7,()=>{}); c.wide=2.2;
+        c.pose=t=>{ const G=geoH(), kf=keyed(shiftK(keysH(G),G.f),null,ovH(G)), tp=Math.min(4.4,t-G.tc+G.T1), walk=()=>{ FLR.y=G.f; FLR.z=0; try{ loco(t/G.gT,G.vW); } finally{ FLR.y=0; } };
+          if(t<G.TA) walk(); else if(t<G.tc) joinB(walk,()=>kf(G.T1),smooth((t-G.TA)/G.TBL)); else kf(tp);
+          if(B.prop){ const pz=t<G.tc?G.ZF+G.RT-rootH(G,t):G.ZF; B.prop.rotation.set(0,0,0); B.prop.position.set(0,0,pz); B.prop.scale.set(G.len/W0,(G.Hh+G.f)/rig.ledge.h,G.len/L0); } };
+        c.startFor=d=>{ const G=geoH(); return (G.ZF+G.RT-d)/G.vU; }; c.rootZ=t=>{ const G=geoH(); return rootH(G,t); }; c.endAt=()=>{ const G=geoH(); return (window.BXJ&&window.BXJ.hook)?G.tc+(G.tC-G.T1)+.03:G.tc+(3.8-G.T1)+.15; }; c.hookT=()=>{ const G=geoH(); return G.tc+(G.tC-G.T1); };
+        c.nearMin=()=>{ const G=geoH(); return G.ZF+.5*G.vU*G.TBL; }; c.TA=()=>geoH().TA; c.align=true; c.geo=geoH; c.keys=keysH;
+        c.follow=t=>{ const G=geoH(); return [.6*(G.f+G.Hh*smooth(clamp01((t-G.tc+G.T1-G.tTO)/(3.8-G.tTO))))]; }; c.ledge=g0; catExtra.push(c); return c; };
+      mkHighUp('highup17','Jump up onto a wall (1.7 high)',0,1.7); const HU=mkHighUp('highup','Jump up onto something tall (height from window.BXJ.h)',0,2.4); mkHighUp('highup26trot','Jump up onto a shed (2.6) from a trot',1.4,2.6);
+/* ---- climb down from something tall (the cat is on top facing away from the edge it will go down): it backs up to the edge (the gait played in reverse), lowers its hindquarters over, then lowers itself by the front paws
+         (the climb-up poses played in reverse), lets go at the hang and drops the last bit, landing front paws first. window.BXJ = {h, back}: back = how far it still has to back up (rig units). */
+      const mkHighDown=(id,name,Hdef)=>{ if(!HU) return null;
+        const geoD=()=>{ const P=window.BXJ||{}, H_=(P.h!=null)?P.h:Hdef, G=HU.geo(H_), vB=.45, vU=vB/M, back=Math.max(0,P.back||0), tb=back/vU, TB2=.15, Tr=1.9, t1=tb, t2=t1+TB2, t3=t2+Tr, yh=.4+G.sh, fall=Math.sqrt(2*Math.max(.05,yh)/G.Gh), t4=t3+.25, t5=t4+fall, t6=t5+.35, end=t6+.45;
+          return {G,H_,vB,vU,back,tb,t1,t2,t3,t4,t5,t6,end,yh,fall,gT:gaitAt(vB).T}; };
+        const pr=(G,tt)=>{ const K=HU.keys(G); return K; };
+        const g0=geoD(), c=C(id,name,g0.end,()=>{}); c.wide=2.2;
+        c.pose=t=>{ const D=geoD(), G=D.G, K=HU.keys(G), kf=keyed(K,null,null), hang=K.find(k=>k[0]===2.05)[1];
+          const rev=()=>{ FLR.y=D.H_; FLR.z=1.5; try{ loco(-t/D.gT,D.vB); } finally{ FLR.y=0; FLR.z=0; } };
+          if(t<D.t1) rev();
+          else if(t<D.t2) joinB(rev,()=>kf(3.8),smooth((t-D.t1)/(D.t2-D.t1)));
+          else if(t<D.t3) kf(3.8-(t-D.t2)/(D.t3-D.t2)*1.75);
+          else { const s=t-D.t3, zL=0, land={y:0,z:zL,rx:.04,nx:.1,hx:.05,t0x:-.1,fL:paw(0,0,zL),fR:paw(0,0,zL),bL:paw(0,0,zL),bR:paw(0,0,zL)}, soak={...land,y:-.15,rx:.12,nx:.25,hx:.05};
+            keyed([[0,hang],[.25,{...hang,ease:'in'}],[.25+D.fall,{...land,y:0,fL:paw(0,.12,zL+.15,-.2,1),fR:paw(0,.12,zL+.15,-.2,1),bL:paw(0,.08,zL-.25,.3,1),bR:paw(0,.08,zL-.25,.3,1)}],[.25+D.fall+.12,soak],[.25+D.fall+.35,land],[.25+D.fall+.8,land]],null,
+              u=>{ const a=u-.25; return a>=0&&a<=D.fall?[D.yh-.5*G.Gh*a*a,hang.z+(zL-hang.z)*Math.sin(a/D.fall*Math.PI/2)]:null; })(s); }
+          if(B.prop){ const pz=G.ZF-D.back+Math.min(t,D.tb)*D.vU; B.prop.rotation.set(0,0,0); B.prop.position.set(0,0,pz); B.prop.scale.set(G.len/W0,D.H_/rig.ledge.h,G.len/L0); } };
+        c.rootZ=t=>{ const D=geoD(); return -D.vU*Math.min(t,D.tb); }; c.endAt=()=>{ const D=geoD(); return (window.BXJ&&window.BXJ.hang)?D.t3+.02:D.t3+.25+D.fall+.4; }; c.nearMin=()=>.55; c.TA=()=>0;
+        c.follow=t=>{ const D=geoD(); return [.6*D.H_*(1-smooth(clamp01((t-D.t4)/(D.fall+.2))))]; }; c.ledge=g0; catExtra.push(c); return c; };
+      /* ---- climb a trunk: the cat faces the bark with its body nearly vertical and climbs with diagonal pairs (front left + back right, then front right + back left): a paw in stance stays fixed on the bark while the body rises past it,
+         then swings up to the next hold (slightly off the bark). window.TRUNK = {h: hips height, v: climb speed in rig units/s (negative = down), ph: phase 0..1}; the paw targets share the numbers of the wall hook (front paws about 1.115 above the hips). */
+      { const T=.9, tg=C('trunkgait','Climb a trunk (height, speed and phase from window.TRUNK)',T,()=>{}); tg.wide=2.2;
+        tg.pose=t=>{ const Q=window.TRUNK||{h:.52,v:0,ph:t/T}, h=Q.h, v=Q.v, ph=Q.ph, amp=Math.abs(v)>.02?1:0, a=.3*v*T;
+          const rel=o=>{ if(!amp) return [0,0]; const p=((ph+o)%1+1)%1; if(p<.6) return [a-v*T*p,0]; const u=(p-.6)/.4; return [-a+2*a*smooth(u),Math.sin(Math.PI*u)]; };
+          const fL=rel(0), bR=rel(0), fR=rel(.5), bL=rel(.5), P={y:h+.02*amp*Math.sin(TAU*ph*2),z:.64,rx:-1.08,nx:-.4,hx:-.4,t0x:-.1,
+            fL:paw(0,h+1.115+fL[0],.58-.12*fL[1],-.4),fR:paw(0,h+1.115+fR[0],.58-.12*fR[1],-.4),bL:paw(0,h-.15+bL[0],1.22-.12*bL[1],.3),bR:paw(0,h-.15+bR[0],1.22-.12*bR[1],.3)};
+          keyed([[0,P],[1,P]],null,null)(0); }; catExtra.push(tg); }
+      if(HU){ const D=()=>{ const h=(window.TRUNKD&&window.TRUNKD.h!=null)?window.TRUNKD.h:2, G=HU.geo(2), t1=.12, fall=Math.sqrt(2*Math.max(.15,h)/G.Gh); return {h,t1,fall,end:t1+fall+.45}; };
+        const c=C('trunkdrop','Drop off a trunk (height from window.TRUNKD.h)',D().end,()=>{}); c.wide=2.2;
+        c.pose=t=>{ const d=D(), h=d.h;
+          const P={y:h,z:.64,rx:-1.08,nx:-.4,hx:-.4,t0x:-.1,fL:paw(0,h+1.115,.58,-.4),fR:paw(0,h+1.115,.58,-.4),bL:paw(0,h-.15,1.22,.3),bR:paw(0,h-.15,1.22,.3)};
+          const cling=()=>keyed([[0,P],[1,P]],null,null)(0);
+          if(t<d.t1) return cling();
+          const land={y:0,z:0,rx:.04,nx:.1,hx:.05,t0x:-.1,fL:paw(0,0,0),fR:paw(0,0,0),bL:paw(0,0,0),bR:paw(0,0,0)}, reach={...land,fL:paw(0,.12,.15,-.2,1),fR:paw(0,.12,.15,-.2,1),bL:paw(0,.08,-.25,.3,1),bR:paw(0,.08,-.25,.3,1)};
+          const air=()=>keyed([[0,{...reach,y:h,z:.64,rx:-.5}],[d.fall,reach],[d.fall+.12,{...land,y:-.15,rx:.12,nx:.25}],[d.fall+.33,land],[d.fall+1,land]],null,
+            u=>u<=d.fall?[h*(1-(u/d.fall)*(u/d.fall)),.64*(1-Math.sin(u/d.fall*Math.PI/2))]:null)(t-d.t1);
+          joinB(cling,air,smooth(clamp01((t-d.t1)/Math.min(d.fall,.28)))); };
+        c.endAt=()=>D().end; c.nearMin=()=>.55; c.TA=()=>0; c.follow=t=>{ const d=D(); return [.6*d.h*(1-smooth(clamp01((t-d.t1)/(d.fall+.2))))]; }; catExtra.push(c); }
+      mkHighDown('highdown17','Climb down from a wall (1.7 high)',1.7); mkHighDown('highdown','Climb down from something tall (height from window.BXJ.h)',2.4);
+
+      /* ---- leap across a gap between two raised surfaces (rooftops, platforms, branches): the gait at the cat's speed on the first surface, a short gather without slowing, a ballistic leap (apex above the higher surface,
+         horizontal speed chosen so the cat covers gap + take-off + landing margin in the flight time, never above 11 rig units/s), front paws first on the second surface, then the gait on it.
+         window.BXJ = {h: height of the first surface, dh: second minus first, gap: distance between the edges (rig units), vW: speed m/s}. */
+      const mkGapLeap=(id,name,gDef,dhDef,hDef,vDef)=>{
+        const geoL2=()=>{ const P={h:hDef,dh:dhDef,gap:gDef,vW:vDef||.5,...(window.BXJ||{})}, vW=Math.min(3.4,Math.max(.4,P.vW)), vU=vW/M, Gb=9.81/M, h1=P.h, h2=P.h+P.dh, y0=h1+.06, zeT=LEG0.fL[2]+.12, L=zeT+P.gap+.55;
+          let vy=Math.sqrt(2*Gb*(Math.max(h1,h2)+.22-y0)), tau=(vy+Math.sqrt(Math.max(0,vy*vy-2*Gb*(h2-y0))))/Gb; if(L/tau>11){ tau=L/11; vy=(h2-y0+.5*Gb*tau*tau)/tau; }
+          const GT=.12, TB=.22, TA=Math.max(.35,Math.min(1,2.6/vU)), T0=TA+TB+GT;
+          return {h1,h2,y0,zeT,L,vy,tau,vJ:L/tau,Gb,vW,vU,gT:gaitAt(vW).T,GT,TB,TA,T0,tL:T0+tau,gap:P.gap}; };
+        const wkG=(t,fl,G)=>{ FLR.y=fl; try{ loco(t/G.gT,G.vW); } finally{ FLR.y=0; } };
+        const ST=G=>({y:G.y0,rx:-.3,nx:-.1,hx:-.15,t0x:.2,fL:paw(0,.12,.3,-.3,1),fR:paw(0,.12,.3,-.3,1),bL:paw(0,.02,-.2,.6,1),bR:paw(0,.02,-.2,.6,1)});
+        const CR=G=>({y:G.h1-.17,rx:.15,nx:.25,hx:.05,t0x:.1,fL:paw(0,0,.05,0,1),fR:paw(0,0,.05,0,1),bL:paw(0,0,.12,0,1),bR:paw(0,0,.12,0,1)});
+        const flightK=G=>keyed([[0,ST(G)],[G.tau*.5,{rx:-.25,nx:-.15,hx:-.2,t0x:.3,fL:paw(0,.3,.55,-.4,1),fR:paw(0,.3,.55,-.4,1),bL:paw(0,.15,-.4,.9,1),bR:paw(0,.15,-.4,.9,1)}],
+          [G.tau,{rx:0,nx:.05,hx:-.05,t0x:.1,fL:paw(0,.02,.3,-.1,1),fR:paw(0,.02,.3,-.1,1),bL:paw(0,.12,-.25,.6,1),bR:paw(0,.12,-.25,.6,1)}]],null,s=>[G.y0+G.vy*s-.5*G.Gb*s*s,0]);
+        const rootG=(G,t)=>t<G.T0?G.vU*t:t<G.tL?G.vU*G.T0+G.vJ*(t-G.T0):G.vU*G.T0+G.L+G.vU*(t-G.tL);
+        const g0=geoL2(), c=C(id,name,g0.tL+1.3,()=>{}); c.wide=2.2;
+        c.pose=t=>{ const G=geoL2(), tc=G.T0-G.GT, pre=keyed([[0,CR(G)],[G.GT,{...ST(G),ease:'out'}]],null,null), F=flightK(G);
+          if(t<tc-G.TB) wkG(t,G.h1,G); else if(t<tc) joinB(()=>wkG(t,G.h1,G),()=>pre(0),smooth((t-(tc-G.TB))/G.TB)); else if(t<G.T0) pre(t-tc); else if(t<G.tL) F(t-G.T0);
+          else if(t<G.tL+.2) joinB(()=>F(G.tau),()=>wkG(t,G.h2,G),smooth((t-G.tL)/.2)); else wkG(t,G.h2,G); };
+        c.startFor=d=>{ const G=geoL2(); return G.T0-(d-G.zeT)/G.vU; }; c.rootZ=t=>{ const G=geoL2(); return rootG(G,t); }; c.endAt=()=>{ const G=geoL2(); return G.tL+.25; }; c.takeoffMin=()=>geoL2().zeT;
+        c.follow=t=>{ const G=geoL2(); const y=t<G.T0?G.h1:t<G.tL?G.y0+G.vy*(t-G.T0)-.5*G.Gb*(t-G.T0)**2:G.h2; return [.6*y]; }; c.ledge=g0; catExtra.push(c); return c; };
+      mkGapLeap('gapleap','Leap across a gap between two surfaces (set window.BXJ.gap, dh, h)',2.5,0,.62);
+      mkGapLeap('gapleap3up','Leap across a 3 gap, 0.4 higher (from a 0.4 surface, walk pace)',3,.4,.4); mkGapLeap('gapleap4run','Leap across a 4 gap at a run, level (from a 0.6 surface)',4,0,.6,2.8);
+      /* ---- side jumps onto and off the fence rail. The rail is the Walk on fence rail (x = 0, along z); the cat starts and ends on the ground beside it at x = XR (-0.75, the camera side of the default view).
+         Up: gather and turn toward the rail, leap on a ballistic arc, front paws land on the rail, hind paws scrabble, pull up, stand along the rail (same pose as the start of Walk on fence).
+         Down: from standing on the rail, gather, leap sideways, land front paws first on the ground beside it, soak the landing, settle. */
+      { const XR=-.75, Gb=9.81/M, sgn=l=>l[1]==='L'?1:-1, gx=l=>paw(-XR*sgn(l),0,0), ground={x:-XR,fL:gx('fL'),fR:gx('fR'),bL:gx('bL'),bR:gx('bR')};
+        const stand={y:FH-.04,x:0,z:0,ry:0,rx:0,nx:.18,hx:.12,t0x:-.25,tx:-.03,fL:pr('fL',FH,0),fR:pr('fR',FH,0),bL:pr('bL',FH,0),bR:pr('bR',FH,0)};
+        const rail=()=>fenceBox(RW,-7,railLen);
+        { const y0=.06, ap=FH+.14, vy=Math.sqrt(2*Gb*(ap-y0)), tau=(vy+Math.sqrt(vy*vy-2*Gb*(FH-.04-y0)))/Gb, T0=1.0, tL=T0+tau, N=10;
+          const air=u=>({ry:-.7*(1-smooth(u)),rx:-.35+.3*u,nx:-.1,hx:-.15,t0x:.2,fL:paw(0,.3+.1*u,.5,-.4,1),fR:paw(0,.3+.1*u,.5,-.4,1),bL:paw(0,.1,-.35,.8,1),bR:paw(0,.1,-.35,.8,1)});
+          const K=[[0,{...ground}],[.4,{...ground}],[.8,{...ground,x:-XR,y:-.2,rx:.12,nx:.3,hx:.05,ry:-.5,t0x:.1,fL:gx('fL'),fR:gx('fR'),bL:paw(-XR*sgn('bL'),0,.1),bR:paw(-XR*sgn('bR'),0,.1)}],
+            [T0,{x:-XR,y:y0,...air(0),ease:'out'}]];
+          for(let k=1;k<=N;k++){ const u=k/N; K.push([T0+tau*u,{x:-XR+XR*u,...air(u),y:FH-.04,...(k===N?{fL:pr('fL',FH,.35,-.05),fR:pr('fR',FH,.35,-.05),bL:paw(0,FH-.18,-.1,.4,1),bR:paw(0,FH-.18,-.1,.4,1),rx:-.5,ry:0}:{})}]); }
+          K.push([tL+.3,{...stand,rx:-.4,y:FH-.1,fL:pr('fL',FH,.3,-.05),fR:pr('fR',FH,.3,-.05),bL:pr('bL',FH-.02,0,.3),bR:pr('bR',FH-.02,-.1,.3)}],[tL+.8,stand],[tL+1.3,stand]);
+          const ov=t=>{ const s=t-T0; return s>=0&&s<=tau?[y0+vy*s-.5*Gb*s*s,0]:null; };
+          const su=C('sidejumpup','Side jump onto fence',tL+1.3,()=>{}); su.wide=2; su.pose=t=>{ keyed(K,rail,ov)(t); }; su.fence={FH,T0,tL}; su.follow=t=>[.5*(t<T0?0:t<tL?y0+vy*(t-T0)-.5*Gb*(t-T0)**2:FH-.04)]; catExtra.push(su); }
+        { const y0=FH-.02, vy=3, tau=(vy+Math.sqrt(vy*vy+2*Gb*y0))/Gb, T0=.9, tL=T0+tau, N=10;
+          const air=u=>({ry:.55*SIN(Math.PI*u),rx:-.15+.3*u,nx:.1,hx:-.1,t0x:.2,fL:paw(0,.25*(1-u),.45,-.4,1),fR:paw(0,.25*(1-u),.45,-.4,1),bL:paw(0,.2*(1-u),-.3,.6,1),bR:paw(0,.2*(1-u),-.3,.6,1)});
+          const K=[[0,stand],[.3,stand],[T0-.1,{...stand,y:FH-.2,rx:.12,nx:.3,hx:.05,ry:.4,t0x:.1,x:0}],[T0,{x:0,y:y0,...air(0),ease:'out'}]];
+          for(let k=1;k<=N;k++){ const u=k/N; K.push([T0+tau*u,{x:-XR*u,...air(u),y:0,...(k===N?{fL:gx('fL'),fR:gx('fR'),bL:paw(-XR*sgn('bL'),.12,-.25,.5,1),bR:paw(-XR*sgn('bR'),.12,-.25,.5,1),ry:0,rx:.1}:{})}]); }
+          K.push([tL+.12,{...ground,y:-.17,rx:.12,nx:.25,hx:.0,t0x:-.1,ease:'out'}],[tL+.4,{...ground,y:-.05,rx:.04}],[tL+.9,{...ground}],[tL+1.2,{...ground}]);
+          const ov=t=>{ const s=t-T0; return s>=0&&s<=tau?[y0+vy*s-.5*Gb*s*s,0]:null; };
+          const sd=C('sidejumpoff','Side jump off fence',tL+1.2,()=>{}); sd.wide=2; sd.pose=t=>{ keyed(K,rail,ov)(t); }; sd.fence={FH,T0,tL}; sd.follow=t=>[.5*(t<T0?FH-.04:t<tL?y0+vy*(t-T0)-.5*Gb*(t-T0)**2:0)]; catExtra.push(sd); } }
+      /* ---- swim: dog paddle. The body floats nearly level with the back just out of the water and the head up; diagonal pairs of paws paddle in loops under the surface (front paws reach and
+         pull, hind paws kick back); the tail trails on the surface. The water is a transparent box (real mesh) so the legs show through it. */
+      { const D=2.4, WL=.5, sw=C('swim','Swim',D,(u,t)=>{ const ph=((t/.8)%1+1)%1, a=ph*TAU;
+          const SW={mv:-.3,nk:.05,hd:.35,...(window.SWM||{})}; move(SW.mv+.022*SIN(a*2),0); rx('hips',-.1+.03*SIN(a*2)); rz('hips',.05*SIN(a)); ry('hips',.04*SIN(a+1)); for(const n of ['lumbar','spine','chest']) rz(n,.03*SIN(a));
+          rx('neck',SW.nk+.03*SIN(a*2)); rx('head',SW.hd); ry('neck',.12*SIN(a+.8));
+          B.hips.updateMatrix(); const HR=V(def('hips').pos);
+          const phs={fL:0,bR:0,fR:.5,bL:.5};
+          for(const leg in phs){ const n=leg[0], L=leg[1], q=(((ph-phs[leg])%1)+1)%1*TAU, R=def(n+'3'+L).pos, front=n==='f', pull=Math.cos(q), rec=front?Math.max(0,-Math.sin(q)):Math.max(0,Math.sin(q));
+            const d=front?[0,.3+.11*rec,.16+.2*pull]:[0,.3+.08*rec,-.06-.2*pull];
+            solve3(leg,V([R[0],R[1]+d[1],R[2]+d[2]]).sub(HR).applyMatrix4(B.hips.matrix)); flat(n+'3'+L,.4); }
+          tail((nm,i)=>{ rx(nm,i?-.03:-.7); ry(nm,.22*SIN(a-i*.7+1)); });
+          propShow('water',makeWater,0,WL/2,.3,0,[3.4,WL,3.4]); });
         sw.wide=1.6; catExtra.push(sw); }
       /* ---- climb up onto the fence: crouch, leap (same ballistic arc as Scramble), front paws land on the end of the rail, hind paws scrabble on the end face,
          pull up and step on, stand with all four paws in a line, body and head level and facing the way they started, then walk off (ends on frame 0 of Walk on fence).
@@ -2524,14 +2771,15 @@ function moreClips(K,base){
       const drive=(()=>{ let v=0,w=0,ph=0,last=0,X=0,Z=0,psi=0,grid=null; const cell=.5;
         const c=C('drive','Controller',10,(u,t)=>{
           let dt=t-last; if(dt<-5) dt+=10; last=t; dt=Math.max(0,Math.min(.05,dt));
-          const want=window.CAT_SPEED??.5; v+=Math.max(-2.5*dt,Math.min(2.5*dt,want-v));
-          const wt=(window.CAT_TURN||0)*turnMax(v); w+=(wt-w)*(1-Math.exp(-7*dt)); if(Math.abs(w)<.003&&!wt) w=0;
+          if(window.CAT_RESET){ v=0; w=0; window.CAT_RESET=0; }   /* the playground restarts the Controller from rest after an action that ends standing still */
+          const FE=window.FEEL||{}, want=window.CAT_SPEED??.5; v+=Math.max(-(FE.dec||2.5)*dt,Math.min((FE.acc||2.5)*dt,want-v));   /* FEEL = {acc, dec (m/s^2), turn (x the turn rate), tr (turn response 1/s)} */
+          const wt=(window.CAT_TURN||0)*turnMax(v)*(FE.turn||1); w+=(wt-w)*(1-Math.exp(-(FE.tr||7)*dt)); if(Math.abs(w)<.003&&!wt) w=0;
           if(v>.004||Math.abs(w)>.02) ph+=dt/driveGait(v,w).T;
           X+=v/M*SIN(psi)*dt; Z+=v/M*Math.cos(psi)*dt; psi+=w*dt;
           if(!grid){ grid=new T.GridHelper(7,14,0xc2691c,0xb9ae9f); grid.material.transparent=true; grid.material.opacity=.55; grid.raycast=()=>{}; grid.geometry.boundingBox=new T.Box3(V([0,0,0]),V([0,.01,0])); /* keep it out of camera framing */ B.hips.parent.add(grid); (window.CAT_GRIDS=window.CAT_GRIDS||[]).push(grid); }
           grid.visible=true; const mx_=X%cell, mz=Z%cell, cs=Math.cos(psi), sn=SIN(psi);
           grid.rotation.y=-psi; grid.position.set(-(mx_*cs-mz*sn),.006,-(mx_*sn+mz*cs));
-          window.CAT_SEEN=performance.now(); window.CAT_V=v; window.CAT_W=w; locoTurn(ph,v,w); });
+          window.CAT_SEEN=performance.now(); window.CAT_V=v; window.CAT_W=w; locoTurn(ph,v,w); carryHead(); });
         c.wide=1.25; return c; })();
       catExtra.splice(catExtra.indexOf(speedClip),1,drive); catExtra.push(C('gloco','Game locomotion',10,()=>{ locoTurn(window.GL.ph,window.GL.v,window.GL.w); }));
       drive.test={locoTurn,driveGait,turnMax};
@@ -2549,11 +2797,33 @@ function moreClips(K,base){
     if(sp==='giraffe') list.push(graze,climb);
     if(canGape) list.push(yawn);
     list.push(wag,catExtra.sleepIn,sleep,fall); if(sp==='cat'&&catExtra.knocked) list.push(catExtra.knocked);
-    if(sp==='cat'){ /* carry walk: the Walk clip with the head held high and the jaw shut on a fish or a ball of yarn (the box prop, resized) held at the mouth */
-      const mkCarry=(id,name,kind)=>({id,name,duration:walk.duration,wide:walk.wide,pose(t){ walk.pose(t); B.neck.rotation.x-=.42; B.neck2.rotation.x-=.1; B.head.rotation.x+=.22; B.neck.rotation.y*=.5; if(typeof gape==='function') gape(.0);
-        const pr=B.prop; if(!pr) return; B.hips.parent.updateMatrixWorld(true); const m=new T.Vector3(0,-.045,.17); B.head.localToWorld(m); B.hips.parent.worldToLocal(m); const W0=Math.max(rig.girth*3.2,rig.hips[1]*.7), L0=rig.ledge.D+.18*rig.hips[1], h0=rig.ledge.h;
-        const d=kind==='fish'?[.34,.06,.09]:[.14,.14,.14], bob=.01*SIN(t*TAU/walk.duration*2); pr.scale.set(d[0]/W0,d[1]/h0,d[2]/L0); pr.rotation.set(0,0,0);
-        pr.position.set(m.x,m.y+bob-d[1]/2,m.z-d[2]/2); }});
+    /* real meshes for props (ball of yarn, fish, water, bowl), added beside the box-prop bone. While one is in use the grey box is hidden; when a clip stops using it the mesh hides itself,
+       parks at the origin at near-zero size (so it never changes the model's bounds) and the box comes back. */
+    function propShow(key,make,x,y,z,ry,sc){ if(CLIMB.on) return null; const pr=B.prop; if(!pr||!pr.parent) return null; const U=pr.userData, kids=U.kids||(U.kids={});
+      if(!U.ledge){ let root=pr; while(root.parent) root=root.parent; root.traverse(m=>{ if(m.isSkinnedMesh&&m.userData&&m.userData.part==='Ledge') U.ledge=m; }); }
+      let o=kids[key];
+      if(!o){ o=make(); o.userData.park=()=>{ o.position.set(0,0,0); o.scale.setScalar(1e-4); };
+        o.updateMatrixWorld=function(f){ const mine=U.shown===this, act=mine&&Math.abs(pr.rotation.x-.000123)<1e-9&&!window.CAT_NOPROP; this.visible=act; if(!act) this.userData.park(); if(mine&&U.ledge) U.ledge.visible=!act&&!window.CAT_NOPROP; T.Object3D.prototype.updateMatrixWorld.call(this,f); };
+        pr.parent.add(o); kids[key]=o; }
+      const q=sc==null?1:sc, v=Array.isArray(q)?q:[q,q,q]; U.shown=o; pr.scale.set(1,1,1); pr.position.set(x,y,z); pr.rotation.set(.000123,0,0);   /* the marker rotation says "a prop mesh is in use this frame"; every other clip resets it to 0 */
+      o.position.set(x,y,z); o.scale.set(v[0],v[1],v[2]); o.rotation.set(0,ry||0,0); o.visible=true; return o; }
+    const mats={ yarn:()=>new T.MeshStandardMaterial({color:0xc93a3d,roughness:.95}), yarn2:()=>new T.MeshStandardMaterial({color:0xe8696b,roughness:.95}), fish:()=>new T.MeshStandardMaterial({color:0x8fb3c9,roughness:.35,metalness:.25}),
+      fin:()=>new T.MeshStandardMaterial({color:0x5f8aa6,roughness:.5}), dark:()=>new T.MeshStandardMaterial({color:0x111111,roughness:.3}),
+      water:()=>new T.MeshPhysicalMaterial({color:0x4aa8d8,transparent:true,opacity:.36,roughness:.12,metalness:0,depthWrite:false,side:T.DoubleSide}), bowl:()=>new T.MeshStandardMaterial({color:0xc98a52,roughness:.6,side:T.DoubleSide}) };
+    const makeBall=()=>{ const g=new T.Group(), m=new T.Mesh(new T.SphereGeometry(.07,28,18),mats.yarn()); g.add(m); for(const [rx,rz] of [[0,0],[1.1,.4],[.5,1.2],[1.6,-.5]]){ const r=new T.Mesh(new T.TorusGeometry(.0715,.0065,8,36),mats.yarn2()); r.rotation.set(rx,0,rz); g.add(r); }
+      const tail=new T.Mesh(new T.CylinderGeometry(.006,.006,.12,6),mats.yarn()); tail.position.set(.06,-.09,0); tail.rotation.z=.5; g.add(tail); return g; };
+    const makeFish=()=>{ const g=new T.Group(), body=new T.Mesh(new T.SphereGeometry(1,24,16),mats.fish()); body.scale.set(.14,.047,.05); g.add(body);
+      const tail=new T.Mesh(new T.ConeGeometry(.06,.09,14),mats.fin()); tail.rotation.z=Math.PI/2; tail.scale.set(1,1,.35); tail.position.set(.17,0,0); g.add(tail);
+      const dors=new T.Mesh(new T.ConeGeometry(.03,.06,10),mats.fin()); dors.scale.set(1,1,.3); dors.position.set(-.01,.05,0); g.add(dors);
+      for(const sg of [1,-1]){ const e=new T.Mesh(new T.SphereGeometry(.0085,10,8),mats.dark()); e.position.set(-.115,.012,sg*.04); g.add(e); } return g; };
+    const makeWater=()=>{ const m=new T.Mesh(new T.BoxGeometry(1,1,1),mats.water()); m.renderOrder=5; return m; };
+    const makeBowl=()=>{ const g=new T.Group(), P=[[0,0],[.13,0],[.19,.07],[.2,.1],[.185,.1],[.12,.025],[0,.025]].map(p=>new T.Vector2(p[0],p[1])), b=new T.Mesh(new T.LatheGeometry(P,32),mats.bowl()); g.add(b);
+      const w=new T.Mesh(new T.CircleGeometry(.155,32),new T.MeshPhysicalMaterial({color:0x66c2ee,transparent:true,opacity:.75,roughness:.05,depthWrite:false})); w.rotation.x=-Math.PI/2; w.position.y=.07; w.renderOrder=5; g.add(w); return g; };
+    if(sp==='cat'){ /* carry walk: the Walk clip with the head held high and the jaw open round a ball of yarn or a fish */
+      const mkCarry=(id,name,kind)=>({id,name,duration:walk.duration,wide:walk.wide,pose(t){ walk.pose(t); B.neck.rotation.x-=.42; B.neck2.rotation.x-=.1; B.head.rotation.x+=.1; B.neck.rotation.y*=.5; const Q=Object.assign(kind==='fish'?{g:.7,y:-.07,z:.27,sc:1.0}:{g:.7,y:-.07,z:.29,sc:1.1},(window.CRY||{})[kind]||{}); if(typeof gape==='function') gape(Q.g);
+        B.hips.parent.updateMatrixWorld(true); const m=new T.Vector3(0,Q.y,Q.z); B.head.localToWorld(m); B.hips.parent.worldToLocal(m);
+        const hd=new T.Vector3(1,0,0); const hq=new T.Quaternion(); B.head.getWorldQuaternion(hq); hd.applyQuaternion(hq); const yaw=Math.atan2(-hd.z,hd.x);
+        if(kind==='fish') propShow('fish',makeFish,m.x,m.y,m.z,yaw,Q.sc); else propShow('yarn',makeBall,m.x,m.y,m.z,0,Q.sc); }});
       catExtra.push(mkCarry('carryfish','Carry walk (fish)','fish'),mkCarry('carryyarn','Carry walk (yarn)','yarn')); }
     if(sp==='cat') list.splice(4,0,...catExtra);
     return list.filter(Boolean);
@@ -4301,7 +4571,7 @@ styleButtons(); renderLab(); refresh(); requestAnimationFrame(loop);
 (()=>{
 const PC=['#ff6b4a','#3da5ff','#35c46a','#f2b705'], YC=['#ff5a5f','#3da5ff','#35c46a','#f2b705','#b266ff','#ff8fd0'];
 const BR=[['cat','Brown tabby','All-rounder'],['blackcat','Black cat','Hard to spot'],['siamese','Siamese','Loud meow'],['ginger','Ginger','Bouncy'],['calico','Calico','Lucky finder'],['persian','Persian','Fluffy and calm'],['mainecoon','Maine Coon','Strong'],['british','British Shorthair','Cosy'],['bengal','Bengal','Zippy']];
-const AC=[0,1,2,3,4,5]; let GM=0, CAM=0, DT=.016, studio=null, sdiv=null; const CAMN=['Fixed','Follow','Orbit'], ctl=d=>d[0]==='k'?(t=>`Move ${t[0]} · Jump ${t[1]} · Meow ${t[2]} · Run ${t[3]} · Drop ${t[4]}`)(KB[+d[1]].t):'Stick move · A jump · X meow · Y run · B drop';
+const AC=[0,1,2,3,4,5]; let GM=0, CAM=1, DT=.016, studio=null, sdiv=null; const CAMN=['Fixed','Follow','Orbit'], ctl=d=>d[0]==='k'?(t=>`Move ${t[0]} · Jump ${t[1]} · Meow ${t[2]} · Run ${t[3]} · Drop ${t[4]}`)(KB[+d[1]].t):'Stick move · A jump · X meow · Y run · B drop';
 const KB=[{n:'Keyboard 1',u:'KeyW',d:'KeyS',l:'KeyA',r:'KeyD',meow:'KeyQ',jump:'KeyE',run:'KeyR',drop:'KeyF',cl:'KeyZ',cr:'KeyX',t:['W A S D','E','Q','R','F','Z / X']},
  {n:'Keyboard 2',u:'ArrowUp',d:'ArrowDown',l:'ArrowLeft',r:'ArrowRight',meow:'Comma',jump:'Period',run:'Slash',drop:'Semicolon',cl:'BracketLeft',cr:'BracketRight',t:['Arrow keys','.',',','/',';','[ / ]']},
  {n:'Keyboard 3',u:'KeyI',d:'KeyK',l:'KeyJ',r:'KeyL',meow:'KeyU',jump:'KeyO',run:'KeyP',drop:'KeyH',cl:'KeyN',cr:'KeyM',t:['I J K L','O','U','P','H','N / M']}];
@@ -4315,6 +4585,7 @@ const css=document.createElement('style'); css.textContent=`#gp{position:fixed;i
 .games{display:flex;gap:10px;flex-wrap:wrap}.g{background:#ffffff10;border:2px solid #ffffff20;border-radius:14px;padding:10px 14px;min-width:170px;flex:1;max-width:260px}.g.on{border-color:#ffb84d;background:#ffb84d22}.g.off{opacity:.5}.g small{display:block;opacity:.75}.badge{float:right;font-size:11px;border-radius:99px;padding:1px 8px;background:#35c46a;color:#04210f;font-weight:700}.off .badge{background:#ffffff30;color:#fff}
 .slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;flex:1;min-height:300px}@media(max-width:900px){.slots{grid-template-columns:1fr 1fr}}
 .slot{background:transparent;border:2px solid var(--c);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;min-height:280px;box-shadow:0 0 0 0 var(--c)}.slot.rdy{box-shadow:0 0 24px -4px var(--c)}.slot.empty{border-style:dashed;border-color:#ffffff30;justify-content:center;align-items:center;text-align:center;color:#c9c2e6}
+.opts{display:flex;gap:4px;flex-wrap:wrap}.opts b{font-size:11px;padding:2px 8px;border-radius:99px;background:#ffffff18}.opts b.f{background:#ffb84d;color:#2a1a00}
 .win{flex:1;min-height:150px;border-radius:10px}.slot h3{margin:0;font:700 15px Inter;display:flex;justify-content:space-between}.slot p{margin:0;opacity:.8;font-size:12px}.pill{border-radius:99px;padding:2px 10px;background:#ffffff20;font-size:12px}.rdy .st{background:#35c46a;color:#04210f;font-weight:800}.pulse{animation:pl 1.4s infinite}@keyframes pl{50%{opacity:.4}}
 .ft{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;font-weight:600}
 .h{position:absolute;z-index:2;pointer-events:none;box-shadow:inset 0 0 0 3px var(--c);font:700 13px Inter,sans-serif;color:#fff}.h>div{position:absolute;background:#000a;border-radius:8px;padding:3px 9px}.h .t{left:8px;top:8px}.h .s{right:8px;top:8px}.h .k{left:8px;bottom:8px;font-weight:500;font-size:11px}
@@ -4333,21 +4604,28 @@ function lobby(){ const n=slots.filter(Boolean).length;
   <div class="games">${GAMES.map((g,i)=>`<div class="g card ${i===GM?'on':'off'}" style="cursor:pointer"><span class="badge">${i===GM?'SELECTED':'PLAY'}</span><b>${g[0]} ${g[1]}</b><small>${g[2]}</small></div>`).join('')}</div>
   <div class="slots">${[0,1,2,3].map(i=>{ const s=slots[i]; if(!s) return `<div class="slot empty card" style="--c:${PC[i]}"><h3 style="font-size:22px">P${i+1}</h3><div class="pulse">Press any button<br>on a controller or keyboard to join</div></div>`;
     const b=BR.find(x=>x[0]===s.b), dv=s.dev[0]==='k'?'⌨ '+KB[+s.dev[1]].n:'🎮 Gamepad '+(+s.dev[1]+1);
-    return `<div class="slot card ${s.ready?'rdy':''}" style="--c:${PC[i]}"><h3>P${i+1} <span class="pill">${dv}</span></h3><div class="win"></div><h3>◀ ${b[1]} ▶</h3><p>${b[2]} · Age <b>${s.a}</b> (▲▼)</p><p style="font-size:11px">${ctl(s.dev)}</p><div class="pill st" style="text-align:center">${s.ready?'READY ✓':'Jump = ready · Drop = leave'}</div></div>`; }).join('')}</div>
-  <div class="ft"><span id="gmsg">${n?'':'Waiting for players…'}</span><span>▶ Everyone ready starts ${GAMES[GM][1]} · click a game to pick it</span></div>`;
+    return `<div class="slot card ${s.ready?'rdy':''}" style="--c:${PC[i]}"><h3>P${i+1} <span class="pill">${dv}</span></h3><div class="win"></div><h3>${b[1]}</h3><p>${b[2]} · Age <b>${s.a}</b></p><div class="opts">${['🐱 Cat','🎂 Age','🎮 Game','✔ Ready'].map((t,i)=>`<b class="${(s.fc??3)===i?'f':''}">${t}</b>`).join('')}</div><p style="font-size:11px;min-height:30px">${s.ready?'Jump = not ready':s.ge?'Arrows choose the game · Jump = done':['▲▼ change cat','▲▼ change age','Jump = choose the game (now: '+GAMES[GM][1]+')','Jump = ready · Drop = leave'][s.fc??3]}</p><p style="font-size:11px">${ctl(s.dev)}</p><div class="pill st" style="text-align:center">${s.ready?'READY ✓':s.ge?'🎮 '+GAMES[GM][1]:'◀ ▶ move between options'}</div></div>`; }).join('')}</div>
+  <div class="ft"><span id="gmsg">${n?'':'Waiting for players…'}</span><span>▶ Everyone ready starts ${GAMES[GM][1]} · choose it with 🎮 Game (or click a card)</span></div>`;
   ui.querySelectorAll('.g').forEach((el,i)=>el.onclick=()=>{ GM=i; lobby(); }); ui.querySelector('#gs').onclick=()=>{ set.hidden=!set.hidden; sets(); }; ui.querySelector('#gx').onclick=()=>open(false); }
 function sets(){ const r=[['Move','Left stick / D-pad'],['Jump','A'],['Meow (pulls yarn)','X'],['Run (hold)','Y'],['Drop yarn','B'],['Camera turn (Orbit)','Right stick, R3 re-centres']];
   set.innerHTML=`<div><h2 style="margin:0 0 8px">Controls</h2><table><tr><th>Action</th>${KB.map(k=>`<th>${k.n}</th>`).join('')}<th>Gamepad</th></tr>${AC.map((a,i)=>`<tr><td>${r[i][0]}</td>${KB.map(k=>`<td><kbd>${k.t[i]}</kbd></td>`).join('')}<td><kbd>${r[i][1]}</kbd></td></tr>`).join('')}
-  <tr><td>Lobby: cat / age</td><td colspan=4>Left and right change cat · up and down change age · Jump = ready · Drop = leave</td></tr><tr><td>Back to lobby</td><td colspan=4><kbd>Esc</kbd> or Back to lobby in your menu</td></tr></table><h3>Default camera</h3><div>${CAMN.map((n,i)=>`<button data-c="${i}" style="${i===CAM?'background:#ffb84d;color:#2a1a00':''}">${n}</button>`).join(' ')}</div><p style="opacity:.75">In a game every player opens their own menu (Keyboard 1 <kbd>C</kbd> · Keyboard 2 <kbd>'</kbd> · Keyboard 3 <kbd>B</kbd> · Gamepad <kbd>Start</kbd>) and picks their own camera. Fixed: same view for everyone. Follow: the camera swings behind your cat and you move relative to it. Orbit: left stick moves, right stick turns the camera round the cat.</p><button id="sst">Open model studio</button><p style="opacity:.75">Press any button on a free controller or keyboard in the lobby to join. Keyboard sets can all be used at once.</p><button onclick="this.closest('#gset').hidden=true">Close</button></div>`; set.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ CAM=+b.dataset.c; sets(); }); set.querySelector('#sst').onclick=openStudio; }
+  <tr><td>Lobby</td><td colspan=4>Left/Right move between Cat · Age · Game · Ready · Up/Down change cat or age · Jump on Game = pick the game · Jump on Ready = ready · Drop = leave</td></tr><tr><td>Back to lobby</td><td colspan=4><kbd>Esc</kbd> or Back to lobby in your menu</td></tr></table><h3>Default camera</h3><div>${CAMN.map((n,i)=>`<button data-c="${i}" style="${i===CAM?'background:#ffb84d;color:#2a1a00':''}">${n}</button>`).join(' ')}</div><p style="opacity:.75">In a game every player opens their own menu (Keyboard 1 <kbd>C</kbd> · Keyboard 2 <kbd>'</kbd> · Keyboard 3 <kbd>B</kbd> · Gamepad <kbd>Start</kbd>) and picks their own camera. Fixed: same view for everyone. Follow: the camera swings behind your cat and you move relative to it. Orbit: left stick moves, right stick turns the camera round the cat.</p><button id="sst">Open model studio</button><p style="opacity:.75">Press any button on a free controller or keyboard in the lobby to join. Keyboard sets can all be used at once.</p><button onclick="this.closest('#gset').hidden=true">Close</button></div>`; set.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ CAM=+b.dataset.c; sets(); }); set.querySelector('#sst').onclick=openStudio; }
 function rd(d){ const o={x:0,z:0,jump:0,meow:0,run:0,drop:0,cx:0,rc:0,any:0,l:0,r:0,u:0,d:0,start:0};
   if(d[0]==='k'){ const k=KB[+d[1]], f=c=>down.has(c)?1:0; o.x=f(k.r)-f(k.l); o.z=f(k.d)-f(k.u); for(const a of ['jump','meow','run','drop']) o[a]=f(k[a]); o.cx=f(k.cr)-f(k.cl); o.menu=f(k.menu); o.any=[k.u,k.d,k.l,k.r,k.meow,k.jump,k.run,k.drop].some(c=>down.has(c))?1:0; }
   else { const g=(navigator.getGamepads?navigator.getGamepads():[])[+d[1]]; if(!g) return o; const b=i=>g.buttons[i]&&g.buttons[i].pressed?1:0; o.x=(Math.abs(g.axes[0])>.2?g.axes[0]:0)+b(15)-b(14); o.z=(Math.abs(g.axes[1])>.2?g.axes[1]:0)+b(13)-b(12); o.jump=b(0); o.drop=b(1); o.meow=b(2); o.run=b(3); o.start=b(9); o.menu=o.start; o.cx=Math.abs(g.axes[2])>.2?g.axes[2]:0; o.rc=b(11); o.any=g.buttons.some(x=>x.pressed)||Math.hypot(g.axes[0],g.axes[1])>.6?1:0; }
   o.l=o.x<-.5?1:0; o.r=o.x>.5?1:0; o.u=o.z<-.5?1:0; o.d=o.z>.5?1:0; return o; }
 function poll(dt){ cur={}; for(const d of DEVS) cur[d]=rd(d);
   for(const d of DEVS){ const c=cur[d], p=prev[d]||{}, ed=k=>c[k]&&!p[k], si=slots.findIndex(s=>s&&s.dev===d);
-    if(mode==='lobby'&&set.hidden){ if(si<0){ if(ed('any')&&slots.some(s=>!s)){ const i=slots.findIndex(s=>!s); slots[i]={dev:d,b:free(),a:[8,6,4,8][i],ready:false}; lobby(); } continue; }
-      const s=slots[si]; let ch=0; if(ed('r')||ed('l')){ let n=BR.findIndex(b=>b[0]===s.b); do n=(n+(ed('r')?1:-1)+BR.length)%BR.length; while(slots.some(o=>o&&o!==s&&o.b===BR[n][0])); s.b=BR[n][0]; ch=1; }
-      if(ed('u')){ s.a=s.a===4?6:8; ch=1; } if(ed('d')){ s.a=s.a===8?6:4; ch=1; } if(ed('jump')){ s.ready=!s.ready; ch=1; } if(ed('drop')){ slots[si]=null; ch=1; } if(ch) lobby(); }
+    if(mode==='lobby'&&set.hidden){ if(si<0){ if(ed('any')&&slots.some(s=>!s)){ const i=slots.findIndex(s=>!s); slots[i]={dev:d,b:free(),a:[8,6,4,8][i],ready:false,fc:3}; lobby(); } continue; }
+      const s=slots[si]; let ch=0; const F=s.fc??3, nextG=d=>{ GM=(GM+d+GAMES.length)%GAMES.length; slots.forEach(o=>o&&(o.ready=false)); ch=1; };
+      if(s.ge){ if(ed('r')||ed('d')) nextG(1); if(ed('l')||ed('u')) nextG(-1); if(ed('jump')||ed('drop')){ s.ge=false; s.fc=3; ch=1; } }
+      else if(s.ready){ if(ed('jump')){ s.ready=false; ch=1; } if(ed('drop')){ slots[si]=null; ch=1; } }
+      else { if(ed('r')){ s.fc=Math.min(3,F+1); ch=1; } if(ed('l')){ s.fc=Math.max(0,F-1); ch=1; }
+        if(F===0&&(ed('u')||ed('d'))){ const dr=ed('u')?1:-1; let n=BR.findIndex(b=>b[0]===s.b); do n=(n+dr+BR.length)%BR.length; while(slots.some(o=>o&&o!==s&&o.b===BR[n][0])); s.b=BR[n][0]; ch=1; }
+        if(F===1){ if(ed('u')){ s.a=s.a===4?6:8; ch=1; } if(ed('d')){ s.a=s.a===8?6:4; ch=1; } }
+        if(ed('jump')){ if(F===2) s.ge=true; else if(F===3) s.ready=true; ch=1; }
+        if(ed('drop')){ slots[si]=null; ch=1; } }
+      if(ch) lobby(); }
   }
   if(mode==='lobby'){ const j=slots.filter(Boolean), m=ui.querySelector('#gmsg'); if(j.length&&j.every(s=>s.ready)){ cd=(cd===null?3:cd)-dt; if(m) m.textContent='Starting in '+Math.ceil(cd)+'…'; if(cd<=0){ cd=null; startPlay(); } } else { cd=null; if(m) m.textContent=j.length?'Waiting for everyone to be ready…':'Waiting for players…'; } }
   else if(play&&play.pl) step(dt); Object.assign(prev,cur); }
@@ -4364,22 +4642,23 @@ function setupMode(gm,w,pl,yarn,R,ledges){
       pm=new T.Mesh(new T.PlaneGeometry(N*CS,N*CS),new T.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false})); pm.rotation.x=-Math.PI/2; pm.position.y=.03; w.add(pm);
     const own=new Array(N*N).fill(-1), sc=pl.map(()=>0), TT=90;
     M.step=(L,dt)=>{ M.t+=dt;
-      pl.forEach((p,k)=>{ if(p.y>.3) return; const ci=Math.floor((p.x+H)/CS), cj=Math.floor((p.z+H)/CS);
-        for(let a=-1;a<=1;a++) for(let b=-1;b<=1;b++){ const i=ci+a, j=cj+b; if(i<0||j<0||i>=N||j>=N||Math.hypot((i+.5)*CS-H-p.x,(j+.5)*CS-H-p.z)>1.05) continue; const o=own[j*N+i]; if(o===k) continue; if(o>=0) sc[o]--; own[j*N+i]=k; sc[k]++; cx.fillStyle=col(k); cx.fillRect(i*8,j*8,8,8); tex.needsUpdate=true; } });
+      pl.forEach((p,k)=>{ if(p.y>.3) return; const ci=Math.floor((p.x+H)/CS), cj=Math.floor((p.z+H)/CS), rad=(p.sv||0)<.3?1.9:1.05; p.ov=(p.sv||0)<.3&&!p.act?{id:'stamp',t:(M.t+k*.4)%1.3}:null;
+        for(let a=-2;a<=2;a++) for(let b=-2;b<=2;b++){ const i=ci+a, j=cj+b; if(i<0||j<0||i>=N||j>=N||Math.hypot((i+.5)*CS-H-p.x,(j+.5)*CS-H-p.z)>rad) continue; const o=own[j*N+i]; if(o===k) continue; if(o>=0) sc[o]--; own[j*N+i]=k; sc[k]++; cx.fillStyle=col(k); cx.fillRect(i*8,j*8,8,8); tex.needsUpdate=true; } });
       if(M.t>=TT){ const mx=Math.max(...sc), wn=pl.map((p,k)=>k).filter(k=>sc[k]===mx); done(L,wn.length>1?'🐾 A tie! Everyone painted well':'🐾 '+nm(wn[0])+' painted the most!',pl.map((p,k)=>nm(k)+': '+sc[k]+' tiles'),wn); }
       return '🐾 '+Math.max(0,Math.ceil(TT-M.t))+'s · '+pl.map((p,k)=>nm(k)+' '+sc[k]).join(' | '); };
   }
   if(gm===2){
     const bu=[]; for(let i=0;i<14;i++){ const a=R()*6.28, r=6+R()*24, b=mk(new T.SphereGeometry(1.5,14,10),i%2?'#2f7a3a':'#3b8a45',Math.cos(a)*r,1.1,Math.sin(a)*r); b.scale.y=.85; w.add(b); bu.push(b.position); }
     const found=new Set(), sc=pl.map(()=>0); M.sk=0; M.ph='count'; M.pt=15;
-    const spawn=()=>{ found.clear(); pl.forEach((p,k)=>{ if(k===M.sk){ p.x=0; p.z=3; p.hd=0; } else { const b=bu[Math.floor(R()*14)]; p.x=b.x+(R()-.5)*3; p.z=b.z+(R()-.5)*3; } p.y=0; p.ring.visible=false; }); }; spawn();
+    const spawn=()=>{ M.rdy={}; found.clear(); pl.forEach((p,k)=>{ if(k===M.sk){ p.x=0; p.z=3; p.hd=0; } else { const b=bu[Math.floor(R()*14)]; p.x=b.x+(R()-.5)*3; p.z=b.z+(R()-.5)*3; } p.y=0; p.ring.visible=false; }); }; spawn();
     M.frz=p=>M.ph==='count'&&p===pl[M.sk];
-    M.step=(L,dt)=>{ M.pt-=dt; const sk=pl[M.sk]; pl.forEach((p,k)=>{ if(M.ph==='count'&&p===sk){ p.ov={id:'gosleep',t:2.9}; return; } if(p!==sk&&!found.has(k)&&(p.sv||0)<.3&&!p.act){ p.hid=(p.hid||0)+dt; p.ov={id:'hide',t:p.hid}; } else { p.hid=0; p.ov=null; } });
-      if(M.ph==='seek') pl.forEach((p,k)=>{ if(k===M.sk||found.has(k)) return; if(Math.hypot(p.x-sk.x,p.z-sk.z)<1.3&&Math.abs(p.y-sk.y)<1){ found.add(k); sc[M.sk]++; p.ring.visible=true; } });
+    M.step=(L,dt)=>{ if(M.ph==='seek') M.pt-=dt; const sk=pl[M.sk]; pl.forEach((p,k)=>{ if(M.ph==='count'&&p===sk){ p.ov={id:'gosleep',t:2.9}; return; } if(p!==sk&&!found.has(k)&&(p.sv||0)<.3&&!p.act){ p.hid=(p.hid||0)+dt; p.ov={id:'hide',t:p.hid}; } else { p.hid=0; p.ov=null; } });
+      if(M.ph==='seek') pl.forEach((p,k)=>{ if(k===M.sk||found.has(k)) return; if(Math.hypot(p.x-sk.x,p.z-sk.z)<1.3&&Math.abs(p.y-sk.y)<1){ found.add(k); sc[M.sk]++; p.ring.visible=true; if(!p.act) p.act={id:'startled',t:0,d:1.7}; } });
       found.forEach(k=>{ const p=pl[k]; p.ring.position.set(p.x,.06,p.z); });
-      if(M.ph==='count'&&M.pt<=0){ M.ph='seek'; M.pt=60; }
+      if(M.ph==='count') pl.forEach((p,k)=>{ if(k!==M.sk&&!M.rdy[k]&&cur[p.dev]&&cur[p.dev].meow&&!(prev[p.dev]||{}).meow) M.rdy[k]=true; });
+      if(M.ph==='count'&&pl.every((p,k)=>k===M.sk||M.rdy[k])){ M.ph='seek'; M.pt=60; }
       else if(M.ph==='seek'&&(M.pt<=0||found.size>=pl.length-1)){ M.sk++; if(M.sk>=pl.length){ M.sk=pl.length-1; const mx=Math.max(...sc), wn=pl.map((p,k)=>k).filter(k=>sc[k]===mx); done(L,wn.length>1?'🙈 A tie! Everyone is a great seeker':'🙈 '+nm(wn[0])+' found the most!',pl.map((p,k)=>nm(k)+' found '+sc[k]),wn); } else { M.ph='count'; M.pt=15; spawn(); } }
-      return '🙈 '+(M.ph==='count'?'Hide! '+Math.ceil(M.pt)+'s · '+nm(M.sk)+' is counting':nm(M.sk)+' seeking '+Math.ceil(Math.max(0,M.pt))+'s · found '+found.size+'/'+(pl.length-1)); };
+      return '🙈 '+(M.ph==='count'?'Hide! '+nm(M.sk)+' waits · hiders MEOW when hidden ('+Object.keys(M.rdy).length+'/'+(pl.length-1)+')':nm(M.sk)+' seeking '+Math.ceil(Math.max(0,M.pt))+'s · found '+found.size+'/'+(pl.length-1)); };
   }
   if(gm===3){
     const G=8, RR=16, LAPS=2, gt=[], fin=[], rings=pl.map(()=>[]); for(let i=0;i<G;i++){ const a=i*Math.PI*2/G, x=Math.cos(a)*RR, z=Math.sin(a)*RR, rg=mk(new T.TorusGeometry(1.7,.16,8,24),i?'#ffffff':'#ffd34d',x,1.7,z); rg.rotation.y=-a; w.add(rg); gt.push([x,z]); pl.forEach((p,k)=>{ const r=mk(new T.TorusGeometry(1.95+.25*k,.13,8,24),col(k),x,1.7,z); r.rotation.y=-a; r.visible=false; w.add(r); rings[k].push(r); }); }
@@ -4394,19 +4673,20 @@ function setupMode(gm,w,pl,yarn,R,ledges){
       const rk=[...pl].sort((a,b)=>prog(b)-prog(a)); return '🏁 '+(M.t<4.5?'GO! · ':'')+pl.map(p=>nm(pl.indexOf(p))+' lap '+Math.min(LAPS,Math.floor(Math.max(0,p.n-1)/G)+1)+'/'+LAPS+' #'+(rk.indexOf(p)+1)).join(' | '); };
   }
 
-  const shove=()=>pl.forEach(a=>pl.forEach(b=>{ if(a===b||b.y>.3) return; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz)||1; if(d<1.1&&(a.sv||0)>3.2&&M.t-(b.kc||-9)>.8){ b.kv=[dx/d*9,dz/d*9]; b.kc=M.t; if(!b.act) b.act={id:'stumble',t:0,d:.46,bake:-.12}; } }));
+  const shove=()=>pl.forEach(a=>pl.forEach(b=>{ if(a===b||b.y>.3) return; const dx=b.x-a.x, dz=b.z-a.z, d=Math.hypot(dx,dz)||1; if(d<1.1&&(a.sv||0)>3.2&&M.t-(b.kc||-9)>.8){ b.kv=[dx/d*9,dz/d*9]; b.kc=M.t; if(!b.act) b.act={id:'stumble',t:0,d:.46,bake:-.12}; if(!a.act) a.act={id:'shovelunge',t:0,d:1.0,bake:.9}; } }));
   const tl=TT=>Math.max(0,Math.ceil(TT-M.t)), sco=(sc,u)=>pl.map((p,k)=>nm(k)+' '+Math.floor(sc[k])).join(' | ');
   const win=(L,sc,icon,unit,low)=>{ const v=low?Math.min(...sc):Math.max(...sc), wn=pl.map((p,k)=>k).filter(k=>sc[k]===v); done(L,wn.length>1?icon+' A tie! Great game':icon+' '+nm(wn[0])+' wins!',pl.map((p,k)=>nm(k)+': '+Math.floor(sc[k])+unit),wn); };
   if(gm===4){ const TT=90, sc=pl.map(()=>0), fish=[], home=pl.map((p,k)=>{ const a=k*Math.PI*2/pl.length+Math.PI/2; return [Math.cos(a)*24,Math.sin(a)*24]; });
     const place=f=>{ const a=R()*6.28, r=6+R()*14; f.m.position.set(Math.cos(a)*r,.25,Math.sin(a)*r); f.o=null; };
     for(let i=0;i<12;i++){ const m=mk(new T.SphereGeometry(.28,10,8),'#6aa6d6',0,.25,0); m.scale.set(.7,.5,1.6); w.add(m); const f={m,o:null}; place(f); fish.push(f); }
-    pl.forEach((p,k)=>{ p.x=home[k][0]; p.z=home[k][1]; p.hd=Math.atan2(-home[k][0],-home[k][1]); w.add(mk(new T.CylinderGeometry(1.6,1.6,.3,24),col(k),home[k][0],.15,home[k][1])); });
+    pl.forEach((p,k)=>{ p.x=home[k][0]; p.z=home[k][1]; p.hd=Math.atan2(-home[k][0],-home[k][1]); { const bb=mk(new T.CylinderGeometry(1.5,1.25,.9,24),col(k),home[k][0],.45,home[k][1]); w.add(bb); const rm=mk(new T.TorusGeometry(1.5,.1,8,28),'#ffffff',home[k][0],.9,home[k][1]); rm.rotation.x=Math.PI/2; w.add(rm); } });
     M.step=(L,dt)=>{ M.t+=dt; shove();
-      pl.forEach((p,k)=>{ const f=fish.find(f=>f.o===p); p.cf=!!f; if(!f){ const g=fish.find(f=>!f.o&&Math.hypot(f.m.position.x-p.x,f.m.position.z-p.z)<1&&p.y<.4); if(g) g.o=p; } else if(Math.hypot(home[k][0]-p.x,home[k][1]-p.z)<1.9){ sc[k]++; place(f); } });
+      pl.forEach((p,k)=>{ const f=fish.find(f=>f.o===p); p.cf=!!f; if(!f){ const g=fish.find(f=>!f.o&&M.t-(f.cd||-9)>1&&Math.hypot(f.m.position.x-p.x,f.m.position.z-p.z)<1&&p.y<.4); if(g) g.o=p; } else if(Math.hypot(home[k][0]-p.x,home[k][1]-p.z)<2.6){ sc[k]++; place(f); if(!p.act) p.act={id:'chomp',t:0,d:1.8}; } });
       pl.forEach(a=>{ if(fish.some(f=>f.o===a)) return; pl.forEach(b=>{ const f=fish.find(f=>f.o===b); if(f&&a!==b&&Math.hypot(a.x-b.x,a.z-b.z)<1.1&&M.t-(f.st||0)>1.5){ f.o=a; f.st=M.t; } }); });
+      pl.forEach((p,k)=>{ const f=fish.find(f=>f.o===p); if(f&&cur[p.dev]&&cur[p.dev].drop&&!(prev[p.dev]||{}).drop){ if(Math.hypot(home[k][0]-p.x,home[k][1]-p.z)<3.4){ sc[k]++; place(f); if(!p.act) p.act={id:'chomp',t:0,d:1.8}; } else { f.o=null; f.m.position.set(p.x+Math.sin(p.hd)*.8,.25,p.z+Math.cos(p.hd)*.8); f.cd=M.t; } } });
       fish.forEach(f=>{ if(f.o){ f.m.position.copy(mouth(f.o)); f.m.rotation.y=f.o.hd; } });
       if(M.t>=TT) win(L,sc,'🐟',' fish');
-      return '🐟 '+tl(TT)+'s · '+sco(sc); };
+      return '🐟 '+tl(TT)+'s · bring fish to YOUR coloured barrel · Drop = release · '+sco(sc); };
   }
   if(gm===5){ const TT=90, sc=pl.map(()=>0); let ci=0, ct=0; const cr=mk(new T.TorusGeometry(1.6,.12,8,28),'#ffd34d',0,0,0); cr.rotation.x=Math.PI/2; w.add(cr);
     const put=()=>{ const l=ledges[ci]; cr.position.set(l.x,l.h+.1,l.z); }; put();
@@ -4415,11 +4695,11 @@ function setupMode(gm,w,pl,yarn,R,ledges){
       if(M.t>=TT) win(L,sc,'👑',' s on the crown');
       return '👑 '+tl(TT)+'s · crown moves in '+Math.ceil(20-ct)+'s · '+sco(sc); };
   }
-  if(gm===6){ const TT=75, sc=pl.map(()=>0); let it=Math.floor(R()*pl.length), cd=0; M.spd=p=>p===pl[it]?1.25:1;
-    M.step=(L,dt)=>{ M.t+=dt; cd-=dt; sc[it]+=dt; pl.forEach(p=>{ p.ring.visible=false; }); const t=pl[it]; t.ring.visible=true; t.ring.position.set(t.x,.06,t.z);
-      if(cd<=0) pl.forEach((p,k)=>{ if(k!==it&&Math.hypot(p.x-t.x,p.z-t.z)<1.1){ it=k; cd=1.2; } });
+  if(gm===6){ const TT=75, sc=pl.map(()=>0); let it=Math.floor(R()*pl.length), cd=0, msg='', mt2=0; const imm=pl.map(()=>0); pl.forEach((p,k)=>{ const a=k*Math.PI*2/pl.length; p.x=Math.cos(a)*7; p.z=Math.sin(a)*7; p.hd=Math.atan2(-p.x,-p.z); }); const mkr=mk(new T.ConeGeometry(.4,.8,4),'#ff3b3b',0,3,0); mkr.rotation.x=Math.PI; w.add(mkr); M.spd=p=>p===pl[it]?1.25:1;
+    M.step=(L,dt)=>{ M.t+=dt; cd-=dt; sc[it]+=dt; pl.forEach(p=>{ p.ring.visible=false; }); const t=pl[it]; t.ring.visible=true; t.ring.position.set(t.x,.06,t.z); mkr.position.set(t.x,t.y+2.1+.12*Math.sin(M.t*6),t.z); mt2-=dt;
+      if(cd<=0) pl.forEach((p,k)=>{ if(k!==it&&M.t>imm[k]&&Math.hypot(p.x-t.x,p.z-t.z)<1.4){ msg=nm(it)+' tagged '+nm(k)+'! '; mt2=1.5; imm[it]=M.t+2.5; it=k; cd=1; if(!p.act) p.act={id:'stumble',t:0,d:.46,bake:-.12}; } });
       if(M.t>=TT){ pl.forEach(p=>{ p.ring.visible=false; }); win(L,sc,'🏷️',' s as it',true); }
-      return '🏷️ '+tl(TT)+'s · '+nm(it)+' is it · '+sco(sc); };
+      return '🏷️ '+(mt2>0?msg:'')+tl(TT)+'s · '+nm(it)+' is it · '+sco(sc); };
   }
   if(gm===7){ const TT=75, sc=pl.map(()=>0), hs=[], mice=[]; for(let i=0;i<8;i++){ const a=i*Math.PI/4+.3, r=10+(i%2)*7, hp=mk(new T.CylinderGeometry(.9,.9,.05,16),'#2b2118',Math.cos(a)*r,.03,Math.sin(a)*r); w.add(hp); hs.push(hp.position); }
     let nt=1; M.step=(L,dt)=>{ M.t+=dt; nt-=dt;
@@ -4466,8 +4746,8 @@ function startPlay(){ if((GM===2||GM===6||GM===9)&&slots.filter(Boolean).length<
   w.background=lc('#9fd4f5'); w.fog=new T.Fog(lc('#9fd4f5'),32,75); w.add(new T.HemisphereLight(0xdceaff,0x5a6a48,.9));
   const sun=new T.DirectionalLight(0xfff0da,1.5); sun.position.set(-12,22,14); sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=sc.bottom=-30; sc.right=sc.top=30; sc.far=80; sun.shadow.bias=-.0004; w.add(sun);
   const gr=mk(new T.CircleGeometry(40,48),'#6fae52',0,0,0); gr.rotation.x=-Math.PI/2; gr.castShadow=false; w.add(gr); const pa=mk(new T.CircleGeometry(6,40),'#cdbb8e',0,.01,0); pa.rotation.x=-Math.PI/2; pa.castShadow=false; w.add(pa);
-  w.add(mk(new T.CylinderGeometry(1.2,1,.8,24),'#b5803f',0,.4,0)); const rim=mk(new T.TorusGeometry(1.2,.09,8,28),'#8a5a26',0,.8,0); rim.rotation.x=Math.PI/2; w.add(rim);
-  for(let i=0;i<18;i++){ const a=R()*6.28, r=10+R()*25, x=Math.cos(a)*r, z=Math.sin(a)*r; w.add(mk(new T.CylinderGeometry(.3,.4,2,8),'#6b4a2b',x,1,z), mk(new T.ConeGeometry(1.7,4,10),R()>.5?'#3f8a3f':'#4f9a45',x,4,z)); }
+  const bk0=mk(new T.CylinderGeometry(1.2,1,.8,24),'#b5803f',0,.4,0); w.add(bk0); const rim=mk(new T.TorusGeometry(1.2,.09,8,28),'#8a5a26',0,.8,0); rim.rotation.x=Math.PI/2; w.add(rim); if(GM!==0){ bk0.visible=false; rim.visible=false; }
+  const trees=[]; for(let i=0;i<18;i++){ const a=R()*6.28, r=10+R()*25, x=Math.cos(a)*r, z=Math.sin(a)*r; trees.push({x,z}); w.add(mk(new T.CylinderGeometry(.3,.4,2,8),'#6b4a2b',x,1,z), mk(new T.ConeGeometry(1.7,4,10),R()>.5?'#3f8a3f':'#4f9a45',x,4,z)); }
   for(let i=0;i<10;i++){ const a=R()*6.28, r=8+R()*26, o=mk(new T.SphereGeometry(1,10,8),'#8a8a86',Math.cos(a)*r,.3,Math.sin(a)*r); o.scale.set(1+R(),.6,1+R()); w.add(o); }
   const CD=getScene(SUBJECTS.find(q=>q.id==='cat'),st).model.clips.find(c=>c.id==='climb').dims, cdn=getScene(SUBJECTS.find(q=>q.id==='cat'),st).model.clips.find(c=>c.id==='climbdown'), CDn={zr:cdn.zr,tEnd:cdn.tEnd};
   const ledges=[]; for(let i=0;i<6;i++){ const an=i*1.05+.5, r=13+R()*9, l={x:Math.cos(an)*r,z:Math.sin(an)*r,w:4,d:3,h:CD.h}; ledges.push(l); w.add(mk(new T.BoxGeometry(l.w,l.h,l.d),'#9c9a90',l.x,l.h/2,l.z)); }
@@ -4476,17 +4756,18 @@ function startPlay(){ if((GM===2||GM===6||GM===9)&&slots.filter(Boolean).length<
     const ring=new T.Mesh(new T.RingGeometry(.9,1,40),new T.MeshBasicMaterial({color:lc(PC[s.i]),transparent:true,side:T.DoubleSide,depthWrite:false})); ring.rotation.x=-Math.PI/2; ring.position.y=.06; ring.visible=false; w.add(ring);
     const a=k*Math.PI/2+.8, h=document.createElement('div'); h.className='h'; h.style.cssText=`--c:${PC[s.i]};left:${rect(k,js.length)[0]*100}%;top:${rect(k,js.length)[1]*100}%;width:${rect(k,js.length)[2]*100}%;height:${rect(k,js.length)[3]*100}%`; h.innerHTML='<div class=t></div><div class=s></div><div class=k></div><div class=m hidden></div>'; gp.append(h);
     return {s,e,g,ring,h,dev:s.dev,A:s.a,x:Math.cos(a)*4.5,z:Math.sin(a)*4.5,y:0,vy:0,tj:0,hd:a,t:0,carry:null,score:0,meow:0,cool:0,act:null,pend:null,cy:0,cam:CAM,mn:null,cl:'idle',pc:'idle',pt:0,bl:0,nodes:(()=>{const n=[];e.model.object.traverse(o=>n.push(o));return n;})()}; });
+  const BJ=getScene(SUBJECTS.find(q=>q.id==='cat'),st).model.clips.find(c=>c.id==='boxjump').jump, BJO=getScene(SUBJECTS.find(q=>q.id==='cat'),st).model.clips.find(c=>c.id==='boxjumpoff').jump;
   const pond=[-20.5,20.5,4.5]; { const wm=mk(new T.CylinderGeometry(4.5,4.5,.3,32),'#4aa3d8',pond[0],.15,pond[1]); wm.material=wm.material.clone(); wm.material.transparent=true; wm.material.opacity=.6; wm.material.depthWrite=false; w.add(wm); }
   const fences=[{x:-12,z:-30,w:9,d:.22},{x:30,z:-10,w:.22,d:9}]; fences.forEach(q=>w.add(mk(new T.BoxGeometry(q.w,1.7,q.d),'#a47c4e',q.x,.85,q.z)));
   const scr=getScene(SUBJECTS.find(q=>q.id==='cat'),st).model.clips.find(c=>c.id==='scramble'), g2=9.81/.29, tau=Math.sqrt(2*g2*1.41)/g2, CF={d:scr.fence.tL+.5-.3,sc:{zL:scr.fence.zL,TH:scr.fence.TH}};
-  const MM=setupMode(GM,w,pl,yarn,R,ledges); play={w,pl,yarn,ledges,CD,CDn,fences,pond,CF,gm:GM,MM,frz:MM&&MM.frz,spd:MM&&MM.spd,n:0,won:false,cam:new T.PerspectiveCamera(46,1,.1,100)}; pill.textContent=''; },40); }
+  const MM=setupMode(GM,w,pl,yarn,R,ledges); play={w,pl,yarn,ledges,CD,CDn,BJ,BJO,trees,fences,pond,CF,gm:GM,MM,frz:MM&&MM.frz,spd:MM&&MM.spd,n:0,won:false,cam:new T.PerspectiveCamera(46,1,.1,100)}; pill.textContent=''; },40); }
 function stopPlay(){ if(!play) return; const pp=play; play=null; mode='lobby'; endEl.hidden=true; cd=null; for(const p of (pp.pl||[])){ try{ p.e.sc.add(p.e.model.object); p.e.pose(null); }catch(e){} p.h.remove(); } pill.hidden=true; slots.forEach(s=>s&&(s.ready=false)); state.clip='idle'; lobby(); }
 const mouth=p=>{ p.g.updateMatrixWorld(true); return p.jawB?p.jawB.localToWorld(new T.Vector3(0,-.02,.13)):new T.Vector3(p.x,p.y+.7,p.z); };
 const near=p=>{ let b=null,d=1e9; for(const y of play.yarn) if(!y.s){ const k=Math.hypot(y.x-p.x,y.z-p.z); if(k<d){d=k;b=y;} } return b; };
 const clipOf=(e,id)=>e.model.clips.some(c=>c.id===id)?id:'idle', ARW=['⬆️','↗️','➡️','↘️','⬇️','↙️','⬅️','↖️'];
-const sm=t=>t*t*(3-2*t), c01=t=>Math.max(0,Math.min(1,t)), LOOP={idle:1,walk:1,run:1,gloco:1}, gh=(L,x,z)=>L.ledges.reduce((m,l)=>Math.abs(x-l.x)<l.w/2&&Math.abs(z-l.z)<l.d/2?Math.max(m,l.h):m,0);
+const sm=t=>t*t*(3-2*t), c01=t=>Math.max(0,Math.min(1,t)), LOOP={idle:1,walk:1,run:1,gloco:1}, BJD=.9, gh=(L,x,z,y=99)=>L.ledges.reduce((m,l)=>{ const ex=l.w/2-Math.abs(x-l.x), ez=l.d/2-Math.abs(z-l.z); if(ex<=0||ez<=0) return m; if(y<l.h-.1&&Math.min(ex,ez)<BJD) return m; return Math.max(m,l.h); },0);
 function setClip(p,id){ id=clipOf(p.e,id); if(id!==p.cl){ p.pc=p.cl; p.pt=p.t; p.bl=.2; p.cl=id; if(!LOOP[id]) p.t=0; } }
-function poseP(p){ CLIMB.on=true; if(p.act&&p.act.h) CLIMB.h=p.act.h; try{ poseP0(p); } finally{ CLIMB.on=false; } }
+function poseP(p){ window.TRUNK=p.tr?{h:p.tr.h,v:p.tr.v,ph:p.tr.ph}:undefined; window.TRUNKD=p.act&&p.act.id==='trunkdrop'?{h:p.act.th}:undefined; CLIMB.on=true; if(p.act&&p.act.h) CLIMB.h=p.act.h; try{ poseP0(p); } finally{ CLIMB.on=false; } }
 function poseP0(p){ const e=p.e; state.clip=p.cl; e.pose(p.t); if(p.bl>0){ const a=p.nodes.map(o=>[o.position.clone(),o.quaternion.clone(),o.scale.clone()]); state.clip=p.pc; e.pose(p.pt); const w=sm(c01(p.bl/.2)); p.nodes.forEach((o,i)=>{ const P=o.position.clone(), Q=o.quaternion.clone(), S=o.scale.clone(); o.position.copy(a[i][0]).lerp(P,w); o.quaternion.copy(a[i][1]).slerp(Q,w); o.scale.copy(a[i][2]).lerp(S,w); }); } }
 function step(dt){ const L=play;
   L.pl.forEach(p=>{ const c=cur[p.dev], pv=prev[p.dev]||{}, ed=k=>c[k]&&!pv[k], A=p.A, act=p.act;
@@ -4498,38 +4779,51 @@ function step(dt){ const L=play;
     const fzn=L.won||act||lock||(L.frz&&L.frz(p)); let ix=fzn?0:c.x, iz=fzn?0:c.z; const hl=Math.hypot(ix,iz), m=Math.min(1,hl); if(hl>1){ ix/=hl; iz/=hl; }
     let wx=ix*Math.cos(p.cy)+iz*Math.sin(p.cy), wz=-ix*Math.sin(p.cy)+iz*Math.cos(p.cy);
     const tg=p.carry?{x:0,z:0}:near(p); if(m>.05&&tg&&A===4){ const dx=tg.x-p.x, dz=tg.z-p.z, d=Math.hypot(dx,dz)||1; wx=wx*.65+dx/d*.35; wz=wz*.65+dz/d*.35; }
-    let wT=0, er=0; if(m>.05&&!p.act){ let d=Math.atan2(wx,wz)-p.hd; er=d=Math.atan2(Math.sin(d),Math.cos(d)); const mx=3.6*dt, dh=Math.max(-mx,Math.min(mx,d*Math.min(1,dt*10))); p.hd+=dh; wT=dh/dt; }
-    p.w=(p.w||0)+(wT-(p.w||0))*(1-Math.exp(-10*dt)); const fw=m>.05&&!p.act?m*(.25+.75*Math.max(0,Math.cos(er))):0;
-    const inP=!!L.pond&&p.y<.2&&!p.act&&Math.hypot(p.x-L.pond[0],p.z-L.pond[1])<L.pond[2], sn=!!c.drop&&!p.carry&&!L.won&&!lock&&!inP&&!p.act;
-    const run=c.run&&!L.won&&!lock, sp=(sn?.7:3.1*(run?1.8:1)*(L.spd?L.spd(p):1))*(inP?.55:1), ox=p.x, oz=p.z; const psv=p.sv||0; p.sv=fw*sp; p.x+=Math.sin(p.hd)*fw*sp*dt; p.z+=Math.cos(p.hd)*fw*sp*dt; if(p.kv){ p.x+=p.kv[0]*dt; p.z+=p.kv[1]*dt; p.kv[0]*=.92; p.kv[1]*=.92; if(Math.abs(p.kv[0])+Math.abs(p.kv[1])<.2) p.kv=null; } const r=Math.hypot(p.x,p.z); if(r>36){ p.x*=36/r; p.z*=36/r; }
-    for(const l of L.ledges) if(!act&&Math.abs(p.x-l.x)<l.w/2+.5&&Math.abs(p.z-l.z)<l.d/2+.5&&p.y<l.h-.25){ const dx=p.x-l.x, dz=p.z-l.z, byX=(l.w/2+.5-Math.abs(dx))<(l.d/2+.5-Math.abs(dz)), nx=byX?Math.sign(dx):0, nz=byX?0:Math.sign(dz);
-      if(m>.2&&l.h-p.y<1.6&&p.vy===0&&-(wx*nx+wz*nz)>.25){ const zf=L.CD.zf, cl=(v,c,hw)=>Math.max(c-hw+.4,Math.min(c+hw-.4,v)); p.act={id:'climb',t:0,d:2.4,climb:l,h:l.h,nx,nz,Z:L.CD.Z,x0:p.x,z0:p.z,sx:byX?l.x+nx*(l.w/2+zf):cl(p.x,l.x,l.w/2),sz:byX?cl(p.z,l.z,l.d/2):l.z+nz*(l.d/2+zf)}; p.hd=Math.atan2(-nx,-nz); } else { p.x=ox; p.z=oz; } }
+    let wT=0, er=0; if(m>.05&&!p.act&&!p.tr){ let d=Math.atan2(wx,wz)-p.hd; er=d=Math.atan2(Math.sin(d),Math.cos(d)); const mx=3.6*dt, dh=Math.max(-mx,Math.min(mx,d*Math.min(1,dt*10))); p.hd+=dh; wT=dh/dt; }
+    p.w=(p.w||0)+(wT-(p.w||0))*(1-Math.exp(-10*dt)); let fw=m>.05&&!p.act&&!p.tr?m*(.25+.75*Math.max(0,Math.cos(er))):0; if(p.bjf&&!p.act) fw=Math.max(fw,.55);
+    const inP=!!L.pond&&p.y<.2&&!p.act&&Math.hypot(p.x-L.pond[0],p.z-L.pond[1])<L.pond[2], sn=!!c.drop&&!p.carry&&!p.cf&&!L.won&&!lock&&!inP&&!p.act;
+    const run=c.run&&!L.won&&!lock, sp=(sn?.7:3.1*(run?3.3:1)*(L.spd?L.spd(p):1))*(inP?.55:1), ox=p.x, oz=p.z; const psv=p.sv||0; p.sv=fw*sp; p.x+=Math.sin(p.hd)*fw*sp*dt; p.z+=Math.cos(p.hd)*fw*sp*dt; if(p.kv){ p.x+=p.kv[0]*dt; p.z+=p.kv[1]*dt; p.kv[0]*=.92; p.kv[1]*=.92; if(Math.abs(p.kv[0])+Math.abs(p.kv[1])<.2) p.kv=null; } const r=Math.hypot(p.x,p.z); if(r>36){ p.x*=36/r; p.z*=36/r; }
+    for(const t of L.trees){ if(p.tr||p.act||p.y>.3||p.bdn) break; const dx=p.x-t.x, dz=p.z-t.z, d=Math.hypot(dx,dz)||.01, fcT=-(Math.sin(p.hd)*dx+Math.cos(p.hd)*dz)/d;
+      if(d<1.05&&fcT>.7&&m>.2){ p.tr={t,h:.52,v:0,ph:0}; p.x=t.x+dx/d*.97; p.z=t.z+dz/d*.97; p.hd=Math.atan2(-dx,-dz); break; }
+      if(d<.95){ p.x=t.x+dx/d*.95; p.z=t.z+dz/d*.95; } }
+    if(p.tr){ const q=p.tr, ux=q.t.x-p.x, uz=q.t.z-p.z, ul=Math.hypot(ux,uz)||1, dd=(wx*ux+wz*uz)/ul; q.v=Math.abs(dd)>.25?Math.max(-1,Math.min(1,dd)):0; q.h=Math.min(1.75,q.h+q.v*dt); if(q.v) q.ph=(q.ph+dt/.9)%1;
+      if(ed('jump')||(q.h<=.53&&q.v<-.05)){ const hh=q.h; p.tr=undefined; p.act={id:'trunkdrop',t:0,d:.12+Math.sqrt(2*Math.max(.15,hh)/33.83)+.45,th:hh}; } else if(p.act){ p.tr=undefined; } }
+    p.bjt=undefined; p.bjf=0;
+    if(p.bdn){ const q=p.bdn, J=L.BJO, d=(q.l.x+q.nx*q.l.w/2-p.x)*q.nx+(q.l.z+q.nz*q.l.d/2-p.z)*q.nz, t=J.T0+(J.zeT-d)/J.vU;
+      if(p.act||L.won||t>=J.tL+.25){ p.bdn=undefined; }
+      else if(t<J.T0-.05&&(fw<.02||d>.95)){ p.bdn=undefined; if(d>0) p.y=q.l.h; }
+      else { p.bdt=Math.max(0,t); if(t>=J.T0-.05) p.bjf=1; } }
+    else if(!p.act&&p.vy===0&&!L.won&&fw>.02) for(const l of L.ledges){ if(p.y<l.h-.05) continue; const dx=p.x-l.x, dz=p.z-l.z, ix=l.w/2-Math.abs(dx), iz=l.d/2-Math.abs(dz); if(ix<=0||iz<=0) continue; const byX=ix<iz, nx=byX?Math.sign(dx):0, nz=byX?0:Math.sign(dz), d=Math.min(ix,iz), fc=Math.sin(p.hd)*nx+Math.cos(p.hd)*nz, lat=byX?iz:ix;
+      if(d<.9&&lat>.3&&fc>.35){ const J=L.BJO; p.bdn={l,nx,nz}; p.y=0; p.bdt=Math.max(0,J.T0+(J.zeT-d)/J.vU); break; } }
+    if(!p.act&&p.y<.05&&p.vy===0&&!L.won&&!p.bdn){ const J=L.BJ; for(const l of L.ledges){ const dx=p.x-l.x, dz=p.z-l.z, ex=Math.abs(dx)-l.w/2, ez=Math.abs(dz)-l.d/2, fd=Math.max(ex,ez), byX=ex>ez, nx=byX?Math.sign(dx):0, nz=byX?0:Math.sign(dz), lat=byX?ez:ex, fc=-(Math.sin(p.hd)*nx+Math.cos(p.hd)*nz);
+        if(fd<1.6&&fd>-BJD&&lat<-.2&&fc>.35){ const zfT=J.zfT, zfL=J.zfL, vU=J.vU; if(fd>zfT-.05&&fw<.02) break; p.bjt=fd>zfT?J.T0-(fd-zfT)/vU:fd>zfL?J.T0+(zfT-fd)/J.vJ:J.tL+(zfL-fd)/vU; if(fd<zfT-.05) p.bjf=1; break; } } }
     for(const f of L.fences) if(!p.act&&p.y<.4&&Math.abs(p.x-f.x)<f.w/2+.95&&Math.abs(p.z-f.z)<f.d/2+.95){ const dx=p.x-f.x, dz=p.z-f.z, byX=(f.w/2+.95-Math.abs(dx))<(f.d/2+.95-Math.abs(dz)), nx=byX?Math.sign(dx):0, nz=byX?0:Math.sign(dz), tw=-(wx*nx+wz*nz);
       if(m>.2&&p.vy===0&&tw>.25){ const cl=(v,c,hw)=>Math.max(c-hw+.4,Math.min(c+hw-.4,v)); p.act={id:'scramble',t:0,d:L.CF.d,t0:.3,sc:L.CF.sc,x0:p.x,z0:p.z,sx:byX?f.x+nx*(f.w/2+.95):cl(p.x,f.x,f.w/2),sz:byX?cl(p.z,f.z,f.d/2):f.z+nz*(f.d/2+.95)}; p.hd=Math.atan2(-nx,-nz); } else if(tw>0){ p.x=ox; p.z=oz; } }
     if(!act&&!p.act&&m>.2&&p.vy===0&&p.y>.2&&Math.abs(p.y-gh(L,p.x,p.z))<.02){ const l=L.ledges.find(l=>Math.abs(p.x-l.x)<l.w/2&&Math.abs(p.z-l.z)<l.d/2&&Math.abs(l.h-p.y)<.05);
       if(l){ const nx=Math.abs(wx)>Math.abs(wz)?Math.sign(wx):0, nz=nx?0:Math.sign(wz), ex=nx?l.x+nx*l.w/2:p.x, ez=nz?l.z+nz*l.d/2:p.z, dd=nx?(ex-p.x)*nx:(ez-p.z)*nz;
-        if(dd<.85){ p.act={id:'climbdown',t:0,d:L.CDn.tEnd,down:l,h:l.h,nx,nz,Z:L.CDn.zr}; p.x=ex+nx*.1; p.z=ez+nz*.1; p.y=0; p.hd=Math.atan2(nx,nz); } } }
+        if(dd<.85&&l.h>.6){ p.act={id:'climbdown',t:0,d:L.CDn.tEnd,down:l,h:l.h,nx,nz,Z:L.CDn.zr}; p.x=ex+nx*.1; p.z=ez+nz*.1; p.y=0; p.hd=Math.atan2(nx,nz); } } }
     if(p.cam===1&&m>.05&&iz<.3){ let d=p.hd+Math.PI-p.cy; d=Math.atan2(Math.sin(d),Math.cos(d)); p.cy+=d*Math.min(1,dt*1.8); }
-    const g=gh(L,p.x,p.z), a=p.act;
-    if(a&&(a.climb||a.down)){ p.vy=0; }
-    else { if(ed('jump')&&p.y<=g+.01&&!a&&!L.won&&!lock&&!inP){ p.vy=A===4?7.5:6.8; p.tj=0; } if(p.y>g||p.vy>0){ p.vy-=19*dt; p.y=Math.max(g,p.y+p.vy*dt); if(p.y===g) p.vy=0; p.tj+=dt; } }
+    const g=gh(L,p.x,p.z,p.y), a=p.act;
+    if(a&&(a.climb||a.down||a.bj)){ p.vy=0; }
+    else { if(ed('jump')&&p.y<=g+.01&&!a&&!L.won&&!lock&&!inP){ p.vy=A===4?7.5:6.8; p.vj=p.vy; p.tj=0; } if(p.y>g||p.vy>0){ p.vy-=19*dt; p.y=Math.max(g,p.y+p.vy*dt); if(p.y===g) p.vy=0; p.tj+=dt; } if(p.y<g&&p.vy<=0) p.y=g; }
     const air=p.y>g+.02;
-    if(!L.won&&!p.act&&!air){ if(ed('meow')&&p.cool<=0){ p.act={id:'meow',t:0,d:1.1}; p.cool=1.2; p.meow=1; } else if(ed('drop')&&p.carry) p.act={id:'put',t:0,d:1.3,drop:1}; }
+    if(!L.won&&!p.act&&!air&&!p.tr){ if(ed('meow')&&p.cool<=0){ p.act={id:'meow',t:0,d:1.1}; p.cool=1.2; p.meow=1; } else if(ed('drop')&&p.carry) p.act={id:'put',t:0,d:1.3,drop:1}; }
     p.cool-=dt; p.meow=Math.max(0,p.meow-dt); const mr=A===4?13:A===6?10:8;
     p.ring.visible=p.meow>0; p.ring.position.set(p.x,p.y+.06,p.z); p.ring.scale.setScalar(1+(1-p.meow)*mr); p.ring.material.opacity=p.meow*.6;
     for(const y of L.yarn){ if(y.s) continue; y.cd-=dt; const dx=p.x-y.x, dz=p.z-y.z, d=Math.hypot(dx,dz); if(p.meow>0&&d<mr&&d>.1&&!y.h){ y.x+=dx/d*3.4*dt; y.z+=dz/d*3.4*dt; }
       if(!p.carry&&!p.act&&!L.won&&y.cd<=0&&d<(A===4?1.7:A===6?1.3:1)&&Math.abs(p.y-y.h)<.7){ y.s=3; p.pend=y; p.act={id:'pick',t:0,d:1.3,x0:p.x,z0:p.z,tx:y.x+dx/d*.85,tz:y.z+dz/d*.85}; p.hd=Math.atan2(-dx,-dz); } }
-    const q=p.act; if(q){ q.t+=dt; if(q.sx!==undefined){ const k=sm(c01(q.t/.3)); p.x=q.x0+(q.sx-q.x0)*k; p.z=q.z0+(q.sz-q.z0)*k; } if(q.id==='pick'){ if(q.t<.4){ const k=sm(c01(q.t/.4)); p.x=q.x0+(q.tx-q.x0)*k; p.z=q.z0+(q.tz-q.z0)*k; } else if(p.pend){ const mo=mouth(p), w=Math.min(1,dt*8); p.x+=(p.pend.x-mo.x)*w; p.z+=(p.pend.z-mo.z)*w; } } if(q.id==='pick'&&q.t>.65&&p.pend){ p.carry=p.pend; p.carry.s=1; p.pend=null; }
+    const q=p.act; if(q){ q.t+=dt; if(q.bj){ const D=q.z00-q.bj.zf(q.t+q.t0); p.x=q.x0+Math.sin(p.hd)*D; p.z=q.z0+Math.cos(p.hd)*D; } if(q.sx!==undefined){ const k=sm(c01(q.t/.3)); p.x=q.x0+(q.sx-q.x0)*k; p.z=q.z0+(q.sz-q.z0)*k; } if(q.id==='pick'){ if(q.t<.4){ const k=sm(c01(q.t/.4)); p.x=q.x0+(q.tx-q.x0)*k; p.z=q.z0+(q.tz-q.z0)*k; } else if(p.pend){ const mo=mouth(p), w=Math.min(1,dt*8); p.x+=(p.pend.x-mo.x)*w; p.z+=(p.pend.z-mo.z)*w; } } if(q.id==='pick'&&q.t>.65&&p.pend){ p.carry=p.pend; p.carry.s=1; p.pend=null; }
       if(q.drop&&q.t>.65&&p.carry){ const y=p.carry, mo=mouth(p); y.s=0; y.cd=1.2; y.x=mo.x; y.z=mo.z; y.h=p.y; p.carry=null; }
-      if(q.t>=q.d){ if(q.sc){ const h=p.hd, h2=h+q.sc.TH, zL=q.sc.zL; p.x+=-.25*Math.cos(h)+(zL-.3)*Math.sin(h)+.3*Math.sin(h2); p.z+=.25*Math.sin(h)+(zL-.3)*Math.cos(h)+.3*Math.cos(h2); p.hd=h2; } if(q.bake){ p.x+=Math.sin(p.hd)*q.bake; p.z+=Math.cos(p.hd)*q.bake; } if(q.climb){ p.x-=q.nx*q.Z; p.z-=q.nz*q.Z; p.y=q.h; } if(q.down){ p.x+=q.nx*q.Z; p.z+=q.nz*q.Z; p.y=0; } p.act=null; } }
+      if(q.t>=q.d){ if(q.bj){ p.y=q.l.h; } if(q.sc){ const h=p.hd, h2=h+q.sc.TH, zL=q.sc.zL; p.x+=-.25*Math.cos(h)+(zL-.3)*Math.sin(h)+.3*Math.sin(h2); p.z+=.25*Math.sin(h)+(zL-.3)*Math.cos(h)+.3*Math.cos(h2); p.hd=h2; } if(q.bake){ p.x+=Math.sin(p.hd)*q.bake; p.z+=Math.cos(p.hd)*q.bake; } if(q.climb){ p.x-=q.nx*q.Z; p.z-=q.nz*q.Z; p.y=q.h; } if(q.down){ p.x+=q.nx*q.Z; p.z+=q.nz*q.Z; p.y=0; } p.act=null; } }
     if(p.carry&&!p.act&&Math.hypot(p.x,p.z)<2.5&&p.y<.5){ const y=p.carry; y.s=2; p.carry=null; p.score++; L.n++; y.m.scale.setScalar(1); y.m.position.set(Math.cos(L.n*2.4)*.6,.85+Math.floor(L.n/8)*.3,Math.sin(L.n*2.4)*.6); if(L.n>=24) L.won=true; }
     const q2=p.act; if(p.drv===undefined){ const dc=p.e.model.clips.find(k=>k.id==='drive'); p.drv=dc&&dc.test||0; p.ph=0; }
+    if(m<.05&&!p.tr&&!p.act&&!air&&!L.won&&!p.ov&&!lock&&!inP&&(p.sv||0)<.3){ p.idl=(p.idl||0)+dt; } else { p.idl=0; p.gr=undefined; } if(p.idl>7){ p.gr=(p.gr||0)+dt; if(p.gr>7.4){ p.gr=undefined; p.idl=0; } }
     const lg=p.wa&&!air&&!p.act&&!L.won; p.wa=air; if(lg) p.ln=0; if(p.ln!==undefined){ p.ln+=dt; if(p.ln>.6||fw>.02||air||p.act) p.ln=undefined; } const lov=p.ln!==undefined&&!inP;
-    if(!p.act&&!air&&!L.won&&!lock&&m<.05&&psv>4.6&&!inP){ p.act={id:'skid',t:0,d:1.05,bake:.68}; }
-    const mv=!q2&&!air&&!L.won&&fw>.02&&!inP&&!sn&&!p.ov&&!lov, vM=(p.sv||0)*.29, wM=Math.max(-3.3,Math.min(3.3,p.w||0)); if(p.drv&&mv){ window.GL={ph:p.ph,v:vM,w:wM}; p.ph+=dt/p.drv.driveGait(vM,wM).T; }
+    if(!p.act&&!air&&!L.won&&!lock&&m<.05&&psv>8.5&&!inP){ p.act={id:'skid',t:0,d:1.05,bake:.68}; }
+    const mv=!q2&&!air&&!L.won&&fw>.02&&!inP&&!sn&&!p.ov&&!lov&&p.bjt===undefined&&!p.bdn&&!p.tr, vM=(p.sv||0)*.29, wM=Math.max(-3.3,Math.min(3.3,p.w||0)); if(p.drv&&mv){ window.GL={ph:p.ph,v:vM,w:wM}; p.ph+=dt/p.drv.driveGait(vM,wM).T; }
     if(L.won){ p.vt=(p.vt||0)+dt; p.wv=!L.winners||L.winners.includes(L.pl.indexOf(p)); }
-    setClip(p,L.won?(p.wv?'victory':'defeat'):q2?q2.id:p.ov?p.ov.id:lov?'landing':air?'jump':inP?'swim':sn&&fw>.02?'stalk':mv?(p.drv?'gloco':run?'run':'walk'):'idle');
-    p.t=q2?q2.t*(q2.climb?1.75/q2.d:(q2.rate||1))+(q2.t0||0):L.won?p.vt:p.ov?p.ov.t:lov?p.ln:air?.5+Math.min(1,p.tj/(2*(A===4?7.5:6.8)/19))*.451:p.t+dt; p.pt+=dt; p.bl=Math.max(0,p.bl-dt); poseP(p); p.g.position.set(p.x,p.y,p.z); p.g.rotation.y=p.hd; if((p.carry||p.cf)&&!p.act){ if(p.nkB){ p.nkB.rotation.x-=.42; p.nkB.rotation.y*=.5; } if(p.n2B) p.n2B.rotation.x-=.1; if(p.hdB) p.hdB.rotation.x+=.22; }
+    setClip(p,L.won?(p.wv?'victory':'defeat'):q2?q2.id:p.tr?'trunkgait':p.bjt!==undefined?'boxjump':p.bdn?'boxjumpoff':p.ov?p.ov.id:p.gr!==undefined?'groom':lov?'landing':air?'jump':inP?'swim':sn&&fw>.02?'stalk':mv?(p.drv?'gloco':run?'run':'walk'):'idle');
+    p.t=q2?q2.t*(q2.climb?1.75/q2.d:(q2.rate||1))+(q2.t0||0):L.won?p.vt:p.tr?0:p.bjt!==undefined?p.bjt:p.bdn?p.bdt:p.ov?p.ov.t:p.gr!==undefined?p.gr:lov?p.ln:air?.5+Math.min(1,p.tj/(2*(p.vj||6.8)/19))*.451:p.t+dt; p.pt+=dt; p.bl=Math.max(0,p.bl-dt); poseP(p); p.g.position.set(p.x,p.y,p.z); p.g.rotation.y=p.hd; if((p.carry||p.cf)&&!p.act){ if(p.nkB){ p.nkB.rotation.x-=.42; p.nkB.rotation.y*=.5; } if(p.n2B) p.n2B.rotation.x-=.1; if(p.hdB) p.hdB.rotation.x+=.22; }
     if(p.propB===undefined) p.propB=p.nodes.find(o=>o.userData&&o.userData.joint==='prop')||0; if(p.propB) p.propB.scale.setScalar(.0001); if(p.carry&&!(p.act&&p.act.id==='put')&&p.jawB){ p.jawB.scale.setScalar(1); if(p.fangB) p.fangB.scale.setScalar(1); p.jawB.rotation.x=.22; } });
   for(const y of L.yarn){ if(y.s===0||y.s===3){ y.m.scale.setScalar(1); y.m.position.set(y.x,(y.h||0)+.114+.02*Math.sin(TM*3+y.x),y.z); if(y.s===3){ const o=L.pl.find(q=>q.pend===y); if(o&&o.act){ const w=sm(c01((o.act.t-.45)/.2)); if(w>0) y.m.position.lerp(mouth(o),w); } } } else if(y.s===1){ const p=L.pl.find(q=>q.carry===y), a=0; y.m.scale.setScalar(1); y.m.position.copy(mouth(p)); } y.m.rotation.y+=dt*2; }
   const mt=L.MM&&!L.won?L.MM.step(L,dt):''; if(L.won){ if(!L.end) L.end={i:0,t:0}; const E=L.end; E.t+=dt; if(E.t>1.2) for(const p of L.pl){ const c=cur[p.dev], pv=prev[p.dev]||{}, ed=k=>c[k]&&!pv[k]; if(ed('u')||ed('d')) E.i=1-E.i; if(ed('jump')){ stopPlay(); if(E.i===0){ slots.forEach(s=>s&&(s.ready=true)); startPlay(); } return; } } endEl.hidden=false; endEl.innerHTML='<div style="font-size:22px;margin-bottom:6px">'+(L.title||'🎉 Everyone wins!')+'</div>'+(L.res?'<div style="font-size:14px;font-weight:600;margin-bottom:8px">'+L.res+'</div>':'')+['🔁 Play again','⌂ Back to lobby'].map((t,i)=>`<b class="${i===E.i?'on':''}">${t}</b>`).join('')+'<small style="opacity:.7;display:block;margin-top:6px">Up/Down choose · Jump selects</small>'; }
